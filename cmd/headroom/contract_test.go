@@ -26,7 +26,7 @@ import (
 // both streams, its exit status, and for a launch what the vendor was started
 // with. The consumers are named in AGENTS.md § Contracts; the shapes come from
 // their source (dotfiles' zsh launchers and quota mod, planlab's steward,
-// skill-evals, brief, envoy, gazette) and from headroom's own detached
+// agent-experiments, brief, envoy, gazette) and from headroom's own detached
 // refresh. A file under testdata/contract that changes changes what one of
 // them reads, so change it in step; HEADROOM_CONTRACT_UPDATE=1 rewrites them.
 //

@@ -1,7 +1,7 @@
 package app
 
 // `headroom headless`: the lane for a caller that runs Claude Code sessions
-// headless under a config dir of its own — a skill-eval runner — and wants
+// headless under a config dir of its own — the agent-experiments runner — and wants
 // them spread over the subscriptions the way automatic launches spread.
 // headroom decides and records; the caller starts the session itself, on the
 // account's headless token, outside anything headroom builds or execs. So

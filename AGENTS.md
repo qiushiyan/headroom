@@ -29,7 +29,7 @@ story, `docs/REFERENCE.md` what crosses commands, and
   - `launch [flags] -- <args>` → the dotfiles zsh and codex wrappers and
     `remote-logins`, envoy, brief, gazette: a bare trailing `--`, a second
     `--` reaching the vendor, `--vendor` after `--` belonging to the vendor.
-  - `headless place`, `token`, `started`, and `headless --json` → skill-evals,
+  - `headless place`, `token`, `started`, and `headless --json` → agent-experiments,
     and steward's `steward-claude` launcher and doctor, which reach this home
     with `HEADROOM_HOME` (the contract is `docs/specs/headless.md`): JSON on
     stdout at exit 0 and 3, `--exclude` repeated.

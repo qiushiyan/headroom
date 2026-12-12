@@ -364,7 +364,7 @@ A caller that runs sessions under a config dir of its own cannot be handed an
 account dir, and must not be lent its login: a login refreshed from a dir
 that does not hold its lock is a login two processes refresh. `headroom
 headless` gives it a token per account instead, and a placement; the caller
-starts the session itself. Two callers do: the skill-eval runner, and
+starts the session itself. Two callers do: the agent-experiments runner, and
 planlab's steward, a pipeline that runs under a `HOME` of its own and
 reaches this home's headroom with `HEADROOM_HOME` (its launcher prefix
 places, takes the token, reports its own pid and execs `claude`). A second

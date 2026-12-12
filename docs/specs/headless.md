@@ -15,7 +15,7 @@ stands.
 
 ## Summary
 
-Current: skill-eval runs each test session as `claude -p` under a throwaway `HOME` and `CLAUDE_CONFIG_DIR`, inside `sandbox-exec`, billed to one subscription through a `claude setup-token` token in `CLAUDE_CODE_OAUTH_TOKEN`.
+Current: agent-experiments runs each test session as `claude -p` under a throwaway `HOME` and `CLAUDE_CONFIG_DIR`, inside `sandbox-exec`, billed to one subscription through a `claude setup-token` token in `CLAUDE_CODE_OAUTH_TOKEN`.
 Current: `headroom launch` cannot serve it: there an account is its config dir, which carries the shared settings, skills, hooks and session store a test must keep out, and headroom must run outside the sandbox.
 
 Goal: a caller that brings its own config dir asks headroom which subscription the next session spends and gets that account's token, so its sessions spread across the accounts the way automatic launches spread.
@@ -236,7 +236,7 @@ ended, with the `mint` command that renews it; the listing shows every end;
 `place` notes it for a token within seven days of its end and excludes one
 whose end has passed.
 
-## For skill-eval
+## For agent-experiments
 
 Per session, outside the sandbox:
 
@@ -271,7 +271,7 @@ out, err = p.communicate(timeout=...)
 - Workers may place at once: placements serialize on the ledger's lock, and
   each counts the ones before it.
 - Never print or log the token; pass it in the environment only. The one-
-  subscription `SKILL_EVAL_OAUTH_TOKEN` path can stay as the fallback.
+  subscription token can serve as a fallback.
 - A refusal is the normal "every account is busy for the owner" answer: hold
   new rollouts, not running ones.
 
