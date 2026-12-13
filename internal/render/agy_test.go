@@ -42,16 +42,16 @@ func TestAgyReadCaptions(t *testing.T) {
 	}
 }
 
-// No account on Antigravity's page is one a launch takes, so its compact
+// No account on Antigravity's section is one a launch takes, so its compact
 // board carries no legend for the mark.
 func TestAgyCompactBoardHasNoLaunchLegend(t *testing.T) {
 	p := NewPalette(false)
 	b := p.Board([]accountstate.Facts{agyFacts(accountstate.Attempt{}, nil)}, renderNow, LayoutCompact, 0)
 	if text := boardText(b); strings.Contains(text, "next launch") {
-		t.Errorf("legend on Antigravity's page:\n%s", text)
+		t.Errorf("legend on Antigravity's section:\n%s", text)
 	}
 	b = p.Board([]accountstate.Facts{{Vendor: config.Claude, Label: "a@x.com", Health: accountstate.HealthOK}}, renderNow, LayoutCompact, 0)
 	if text := boardText(b); !strings.Contains(text, "next launch") {
-		t.Errorf("no legend on Claude Code's page:\n%s", text)
+		t.Errorf("no legend on Claude Code's section:\n%s", text)
 	}
 }

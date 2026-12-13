@@ -27,7 +27,7 @@ const (
 )
 
 type Palette struct {
-	Bold, Dim, Red, Yel, Grn, Rev, Rst string
+	Bold, Dim, Red, Yel, Grn, Rst string
 }
 
 func NewPalette(color bool) Palette {
@@ -36,7 +36,7 @@ func NewPalette(color bool) Palette {
 	}
 	return Palette{
 		Bold: "\x1b[1m", Dim: "\x1b[2m", Red: "\x1b[31m",
-		Yel: "\x1b[33m", Grn: "\x1b[32m", Rev: "\x1b[7m", Rst: "\x1b[0m",
+		Yel: "\x1b[33m", Grn: "\x1b[32m", Rst: "\x1b[0m",
 	}
 }
 

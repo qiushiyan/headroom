@@ -79,7 +79,6 @@ exit 255
 EOS
 chmod +x "$work/stub/claude" "$work/stub/security" "$work/stub/ssh"
 export PATH="$work/stub:$PATH"
-export STUB_DIR="$work/stub"
 ln -s "$HEADROOM_HOME/.claude/projects" "$accounts_root/a@x.com/projects"
 
 fail=0
@@ -267,16 +266,24 @@ else
     echo "ok   one-vendor-print"
 fi
 
-# Tab switches pages; enter and a on the Codex page write neither vendor's
-# .current.
+# Add the third vendor only after its stub is on PATH. Give it figures
+# and an email that appear nowhere else in the fixture.
+cat >"$work/stub/agy" <<'EOS'
+#!/bin/sh
+[ "$5" = --log-file ] || exit 1
+echo 'applyAuthResult: email=gemini@x.com, authMethod=consumer' >"$6"
+echo '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.58,"reset_time":"2099-01-01T00:00:00Z"}]}]}}}'
+EOS
+chmod +x "$work/stub/agy"
+mkdir -p "$HEADROOM_HOME/.gemini/antigravity-cli"
 rm -f "$codex_root/.current" "$codex_root/state.json"
-run accounts_tab
+run accounts_sections
 if [ -e "$codex_root/.current" ] || [ -e "$accounts_root/.current" ]; then
-    echo "FAIL accounts_tab: a key on the Codex page wrote a .current"
+    echo "FAIL accounts_sections: a board key wrote a .current"
     fail=1
 fi
-# Codex goes absent again for everything below.
-rm -rf "$codex_root" "$HEADROOM_HOME/.codex"
+# Restore the single-vendor fixture.
+rm -rf "$codex_root" "$HEADROOM_HOME/.codex" "$HEADROOM_HOME/.gemini"
 
 # SIGTERM mid-session must leave the terminal in canonical echoing mode.
 run accounts_sigterm
@@ -315,7 +322,9 @@ if command -v tmux >/dev/null 2>&1; then
         [ "$(tmx display-message -t board -p '#{pane_current_command}' 2>/dev/null || true)" = headroom ]
     }
     tmx kill-server 2>/dev/null || true
-    tmx new-session -d -x 100 -y 8 -s board "PATH='$STUB_DIR':\$PATH exec '$HEADROOM_BIN'"
+    # Pass argv directly. A shell command can re-export HEADROOM_PEERS
+    # from the user's startup files after the harness has cleared it.
+    tmx -f /dev/null new-session -d -x 100 -y 8 -s board "$HEADROOM_BIN" accounts
     sleep 6
     tmx send-keys -t board j j k 2>/dev/null || true
     sleep 2

@@ -22,29 +22,20 @@ import (
 // refreshing itself. Past it the loop goes quiet until a key lands.
 const presenceWindow = 5 * time.Minute
 
-// page is one vendor's page of the picker: its newest round's board, its
-// scroll position and its refresh schedule. A page owns its
-// in-flight round — one list and one channel until that channel closes and
-// drains — so a result can only ever land on the page that started the round,
-// never on whichever page happens to be visible when it arrives.
-//
-// The schedule is the page's own too, and it moves by four events and nothing
-// else: a round started for it (startRound, when it is first shown), the `r`
-// key (refresh), the loop's second (tick) and a result delivered or its
-// channel closing (receive). What the schedule then is reads back through
-// refreshStatus, the footer's words. Whether a round is in flight is the
-// channel itself, never a second flag beside it; when the page last ran its
-// local half and when it is next due are instants on the page's one clock.
-type page struct {
+// A section owns one vendor's accounts and refresh schedule. Its round
+// stays in flight until the picker has applied every result and received
+// the close, even when the section has scrolled off screen.
+type section struct {
 	scope config.Scope
 	st    *state.Store
 	deps  BoardDeps
 	// round is the newest round's: the accounts on screen and the set they
-	// were discovered as, under the page's scope and store, which every round
+	// were discovered as, under the section's scope and store, which every round
 	// keeps. nil until the first round.
 	round *round.Round
 
-	updates <-chan round.Result // non-nil while this page's round is in flight
+	events   chan<- sectionEvent
+	inFlight bool
 
 	lastLocal time.Time // when the local half last ran — the floor's clock
 	nextAt    time.Time // next scheduled cadence round
@@ -52,62 +43,61 @@ type page struct {
 	manual    bool      // current round was asked for by hand: acknowledge on completion
 	ack       string    // transient acknowledgement after a manual round
 	ackUntil  time.Time
-	top       int // first body line in view when the board outgrows the terminal
 
 	// placed is what the last round gathered for the marks, from which every
 	// frame marks again at its own time; nil until a round has marked.
 	placed *launchop.Marks
 
-	// begin starts a round under the page's scope and store: the local half,
+	// begin starts a round under the section's scope and store: the local half,
 	// then the claim and whatever fetches it permits. The round it returns
-	// replaces the page's. nil means beginRound; tests inject channels.
-	begin func(ctx context.Context, pg *page) (*round.Round, <-chan round.Result)
+	// replaces the section's. nil means beginRound; tests inject channels.
+	begin func(ctx context.Context, sec *section) (*round.Round, <-chan round.Result)
 
-	// now is the page's clock: every instant the schedule records or
+	// now is the section's clock: every instant the schedule records or
 	// compares is read from it. nil is the wall clock; tests hold one.
 	now func() time.Time
 }
 
-// clock reads the page's clock.
-func (pg *page) clock() time.Time {
-	if pg.now != nil {
-		return pg.now()
+// clock reads the section's clock.
+func (sec *section) clock() time.Time {
+	if sec.now != nil {
+		return sec.now()
 	}
 	return time.Now()
 }
 
 const ackTTL = 4 * time.Second
 
-func newPage(scope config.Scope, deps BoardDeps) *page {
-	return &page{scope: scope, st: state.Open(scope), deps: deps}
+func newSection(scope config.Scope, deps BoardDeps) *section {
+	return &section{scope: scope, st: state.Open(scope), deps: deps}
 }
 
 // accounts is the newest round's accounts, as they stand; none before the
 // first round.
-func (pg *page) accounts() []accountstate.Account {
-	if pg.round == nil {
+func (sec *section) accounts() []accountstate.Account {
+	if sec.round == nil {
 		return nil
 	}
-	return pg.round.Accounts()
+	return sec.round.Accounts()
 }
 
-// receive applies one result of this page's own round, or closes the round
+// receive applies one result of this section's own round, or closes the round
 // out when its channel has drained. Only this receiving path updates facts.
-func (pg *page) receive(u round.Result, open bool) {
+func (sec *section) receive(u round.Result, open bool) {
 	if open {
-		pg.round.Apply(u)
+		sec.round.Apply(u)
 		return
 	}
-	now := pg.clock()
-	pg.updates = nil
-	pg.mark(now)
-	pg.schedule()
-	if pg.manual {
+	now := sec.clock()
+	sec.inFlight = false
+	sec.mark(now)
+	sec.schedule()
+	if sec.manual {
 		// The user asked; the answer is what changed, said once and briefly —
 		// a claim persisting past its moment is how the old "refresh armed"
 		// read as being ignored.
-		pg.ack, pg.ackUntil = pg.ackString(now), now.Add(ackTTL)
-		pg.manual = false
+		sec.ack, sec.ackUntil = sec.ackString(now), now.Add(ackTTL)
+		sec.manual = false
 	}
 }
 
@@ -122,43 +112,70 @@ func (pg *page) receive(u round.Result, open bool) {
 // registry. The store is re-read every round rather than held: the picker can
 // sit open for hours, and a snapshot taken at startup cannot see claims
 // another surface made since.
-func (ui *page) startRound(ctx context.Context, manual bool) {
-	begin := ui.begin
+func (sec *section) startRound(ctx context.Context, manual bool) {
+	begin := sec.begin
 	if begin == nil {
 		begin = beginRound
 	}
-	r, updates := begin(ctx, ui)
-	ui.round = r
-	now := ui.clock()
-	ui.mark(now)
-	ui.lastLocal = now
-	ui.armed = false
-	ui.manual = manual
-	ui.updates = updates
+	r, updates := begin(ctx, sec)
+	sec.round = r
+	now := sec.clock()
+	sec.mark(now)
+	sec.lastLocal = now
+	sec.armed = false
+	sec.manual = manual
+	sec.inFlight = true
+	go sec.forward(ctx, updates)
+}
+
+// Each round forwards its results and then its close in order. Only the
+// picker mutates a section. Quitting releases a sender waiting for a draw.
+type sectionEvent struct {
+	section *section
+	result  round.Result
+	open    bool
+}
+
+func (sec *section) forward(ctx context.Context, updates <-chan round.Result) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case result, open := <-updates:
+			select {
+			case <-ctx.Done():
+				return
+			case sec.events <- sectionEvent{sec, result, open}:
+			}
+			if !open {
+				return
+			}
+		}
+	}
 }
 
 // beginRound is a round as the picker runs it, under the picker's ctx: the
 // local half with the health probe, then the claim and whatever fetches it
-// permits, against the page's own store.
-func beginRound(ctx context.Context, pg *page) (*round.Round, <-chan round.Result) {
-	r := round.Prepare(ctx, pg.scope, pg.st, pg.clock(), pg.deps.Round)
+// permits, against the section's own store.
+func beginRound(ctx context.Context, sec *section) (*round.Round, <-chan round.Result) {
+	r := round.Prepare(ctx, sec.scope, sec.st, sec.clock(), sec.deps.Round)
 	return r, r.Fetch(ctx)
 }
 
 // mark gathers what the marks are decided from and sets every row's load and
-// the row a launch would take from the figures this page holds. It runs when
+// the row a launch would take from the figures this section holds. It runs when
 // a round starts — the stored figures are already worth a mark — and again
 // when its results have landed.
-func (ui *page) mark(now time.Time) {
-	ui.placed = markBoard(ui.round, now, ui.deps.Place)
+func (sec *section) mark(now time.Time) {
+	sec.placed = markBoard(sec.round, now, sec.deps.Place)
 }
 
 // markAt marks the rows again from what the last round gathered, at now. A
 // board left open stops refreshing once nobody is at the keys, and the clock
 // alone can change the choice; the frame that shows a mark decides it.
-func (ui *page) markAt(now time.Time) {
-	if ui.placed != nil {
-		ui.round.Mark(ui.placed.At(now))
+func (sec *section) markAt(now time.Time) {
+	if sec.placed != nil {
+		sec.round.Mark(sec.placed.At(now))
 	}
 }
 
@@ -166,9 +183,9 @@ func (ui *page) markAt(now time.Time) {
 // round lands: either everything obtainable was obtained, or the budget is
 // holding some account back and the soonest retry is named. Per-row detail
 // (which account, why) is already on the rows via their attempt captions.
-func (ui *page) ackString(now time.Time) string {
+func (sec *section) ackString(now time.Time) string {
 	var next time.Time
-	for _, d := range ui.accounts() {
+	for _, d := range sec.accounts() {
 		if d.View.Attempt.State.Answered() {
 			continue
 		}
@@ -190,8 +207,8 @@ func (ui *page) ackString(now time.Time) string {
 // new, and therefore the only cadence worth having. There is no interval to
 // configure: sooner is refused by the endpoint's budget, later would leave the
 // board saying less than it could.
-func (ui *page) schedule() {
-	ui.nextAt = nextRound(ui.st.Load(), ui.accounts(), ui.scope.Peers, ui.round != nil && ui.round.Asking(), ui.scope.RequestSpacing(), ui.clock())
+func (sec *section) schedule() {
+	sec.nextAt = nextRound(sec.st.Load(), sec.accounts(), sec.scope.Peers, sec.round != nil && sec.round.Asking(), sec.scope.RequestSpacing(), sec.clock())
 }
 
 // nextRound is the instant the next round is due, from the store as it now
@@ -250,52 +267,52 @@ const refreshFloor = 30 * time.Second
 // question: an unattended board stops asking, and says so. An armed round —
 // one the user asked for — fires the moment the floor allows, attended or
 // not: it was asked for.
-func (ui *page) due(lastKey time.Time) bool {
-	if ui.updates != nil {
+func (sec *section) due(lastKey time.Time) bool {
+	if sec.inFlight {
 		return false
 	}
-	now := ui.clock()
-	if ui.armed {
-		return !now.Before(ui.lastLocal.Add(refreshFloor))
+	now := sec.clock()
+	if sec.armed {
+		return !now.Before(sec.lastLocal.Add(refreshFloor))
 	}
-	if ui.nextAt.IsZero() || now.Before(ui.nextAt) {
+	if sec.nextAt.IsZero() || now.Before(sec.nextAt) {
 		return false
 	}
 	return now.Sub(lastKey) < presenceWindow
 }
 
-// tick is the loop's second on the visible page: a round that is due starts.
+// tick is the loop's second for one section: a round that is due starts.
 // lastKey is when a key last landed on the board — presence. A round due
 // because it was armed is still the user's ask.
-func (ui *page) tick(ctx context.Context, lastKey time.Time) {
-	if ui.due(lastKey) {
-		ui.startRound(ctx, ui.armed)
+func (sec *section) tick(ctx context.Context, lastKey time.Time) {
+	if sec.due(lastKey) {
+		sec.startRound(ctx, sec.armed)
 	}
 }
 
-// refreshStatus is how the schedule reads, for the footer: a round in flight
+// refreshStatus is how the schedule reads, for the board: a round in flight
 // (and whether another is queued behind it), one queued behind the floor, the
 // answer to a round asked for by hand, a board nobody is at, or when the next
 // round is due. "" before the first round has completed. What it says and
-// what due decides are read from the same fields at the same clock; an
-// acknowledgement on show does not hold a due round back.
-func (ui *page) refreshStatus(lastKey time.Time) string {
-	now := ui.clock()
+// what due decides are read from the same fields at the same clock; a
+// visible acknowledgement does not hold a due round back.
+func (sec *section) refreshStatus(lastKey time.Time) string {
+	now := sec.clock()
 	switch {
-	case ui.updates != nil && ui.armed:
+	case sec.inFlight && sec.armed:
 		return "refreshing… · queued"
-	case ui.updates != nil:
+	case sec.inFlight:
 		return "refreshing…"
-	case ui.armed:
-		return "queued · refresh in " + until(ui.lastLocal.Add(refreshFloor), now)
-	case ui.ack != "" && now.Before(ui.ackUntil):
-		return ui.ack
-	case ui.nextAt.IsZero():
+	case sec.armed:
+		return "queued · refresh in " + until(sec.lastLocal.Add(refreshFloor), now)
+	case sec.ack != "" && now.Before(sec.ackUntil):
+		return sec.ack
+	case sec.nextAt.IsZero():
 		return "" // no round has completed yet
 	case now.Sub(lastKey) >= presenceWindow:
 		return "paused — r to refresh"
 	}
-	return "next refresh in " + until(ui.nextAt, now)
+	return "next refresh in " + until(sec.nextAt, now)
 }
 
 // refresh is the `r` key: ask now. The claim — never this loop — decides per
@@ -306,13 +323,13 @@ func (ui *page) refreshStatus(lastKey time.Time) string {
 // flight only carries the accounts eligible at its start, and a press inside
 // the floor is deferred spawn hygiene, not budget politeness — the queued
 // round fires the moment the floor passes, unattended included.
-func (ui *page) refresh(ctx context.Context) {
-	ui.ack, ui.ackUntil = "", time.Time{} // a new ask supersedes the old answer
-	if ui.updates != nil || ui.clock().Before(ui.lastLocal.Add(refreshFloor)) {
-		ui.armed = true
+func (sec *section) refresh(ctx context.Context) {
+	sec.ack, sec.ackUntil = "", time.Time{} // a new ask supersedes the old answer
+	if sec.inFlight || sec.clock().Before(sec.lastLocal.Add(refreshFloor)) {
+		sec.armed = true
 		return
 	}
-	ui.startRound(ctx, true)
+	sec.startRound(ctx, true)
 }
 
 func until(t, now time.Time) string {

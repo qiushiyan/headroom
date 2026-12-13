@@ -40,13 +40,13 @@ A relative HEADROOM_HOME makes every command refuse until it is fixed; headroom 
 says which.`,
 }
 
-const boardHelp = `The account board: a block per account with its usage limits — the five-hour session
-window and the weekly ones, each with its percent used and when it resets — the account's
-health, and the load an automatic launch counts on it. Open on a terminal, it refreshes
-itself as often as the usage endpoint allows and goes quiet after five minutes without a
-key; r asks now. It records nothing and launches nothing: ← next marks the account a bare
-launch would take, and each account's launcher is the command that starts one session
-there. Tab switches vendor, ↑/↓ scroll a board taller than the terminal, q or esc quits.
+const boardHelp = `The board shows the vendors on this machine in order — Claude Code, Codex, Antigravity.
+Each account's block shows its limits, percent used, reset times, health and launch load.
+← next marks the account a bare launch would take for that vendor. The board records
+no routing and starts no sessions.
+
+On a terminal, each section refreshes independently until five minutes pass without a
+key. Press r to request a refresh for every section, ↑/↓ or k/j to scroll, q or esc to quit.
 
 --compact draws one row per account: each limit's percent and time to reset (not started
 for a Codex window nobody has spent against), then every warning the block would show. →

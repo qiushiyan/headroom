@@ -65,9 +65,8 @@ func printBoard(w io.Writer, term Terminal, scopes []config.Scope, layout render
 	return out.Flush()
 }
 
-// writeBoards prints the pages in vendor order. When two vendors are printed
-// each gets a heading line; with one there is no heading and the frame is
-// what it always was.
+// writeBoards prints the sections in vendor order. A single vendor
+// needs no heading.
 func writeBoards(out io.Writer, p render.Palette, boards []round.View, now int64, layout render.Layout, width int) {
 	for n, vb := range boards {
 		if len(boards) > 1 {

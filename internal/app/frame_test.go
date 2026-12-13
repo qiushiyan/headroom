@@ -2,8 +2,11 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/qiushiyan/headroom/internal/render"
 )
 
 func testPrinter(buf *strings.Builder) *framePrinter {
@@ -198,66 +201,64 @@ func TestFinishRacingPrintAlwaysEndsTheOutput(t *testing.T) {
 	}
 }
 
-// boardWindow ranks what a reader needs: a body line stays visible at every
-// height; the header (the compact layout's column headings, chrome that never
-// scrolls) comes next, since a row of figures without its headings is
-// unreadable; and the footer goes first, since the refresh countdown is the
-// one thing a reader can do without. Each renders whenever a body row can
-// stand beside everything that outranks it. The block layout has no header,
-// and the ranking is the same.
+// With room for only one line, every section's figures remain reachable.
+// As space returns, restore the headings above them before the footer.
 func TestBoardWindowRanksHeaderBetweenBodyAndFooter(t *testing.T) {
-	const bodyLen, footerLen = 10, 2
-	for _, c := range []struct {
-		name           string
-		top, headerLen int
-	}{
-		{"blocks: scrolled into the body, no header", 4, 0},
-		{"compact: scrolled into the body under its headings", 4, 1},
-	} {
-		for h := 1; h <= 14; h++ {
-			top, view, keepHeader, keepFooter := boardWindow(c.top, bodyLen, c.headerLen, footerLen, h)
-			if view < 1 || top < 0 || top+view > bodyLen {
-				t.Fatalf("%s, h=%d: window [%d,%d) out of a %d-line body", c.name, h, top, top+view, bodyLen)
+	for _, header := range [][]string{nil, {"vendor"}, {"vendor", "columns"}} {
+		b := render.Board{Header: header, Groups: [][]string{frameLines(10)}}
+		for h := 1; h <= 15; h++ {
+			frame, top, scrolls, footer := boardWindow([]render.Board{b}, 100, h)
+			heads := min(len(header), h-1)
+			if footer != (h >= len(header)+3) || scrolls != (h < len(header)+12) {
+				t.Fatalf("h=%d header=%v: footer=%v scrolls=%v", h, header, footer, scrolls)
 			}
-			rows := view
-			if keepHeader {
-				rows += c.headerLen
+			room := h
+			if footer {
+				room -= 2
 			}
-			if keepFooter {
-				rows += footerLen
-			}
-			if rows > h {
-				t.Fatalf("%s, h=%d: frame emits %d rows", c.name, h, rows)
-			}
-			if want := h-c.headerLen >= 1; keepHeader != want {
-				t.Fatalf("%s, h=%d: header kept %v, want %v", c.name, h, keepHeader, want)
-			}
-			if want := h-c.headerLen-footerLen >= 1; keepFooter != want {
-				t.Fatalf("%s, h=%d: footer kept %v, want %v", c.name, h, keepFooter, want)
+			wantTop := max(0, 10+heads-room)
+			if top != wantTop || len(frame) > room || frame[len(frame)-1] != "line 9" ||
+				!slices.Equal(frame[:heads], header[:heads]) {
+				t.Fatalf("h=%d header=%v: top=%d want %d, frame=%v", h, header, top, wantTop, frame)
 			}
 		}
 	}
 }
 
-// clampTop is the board's viewport: a scroll stays where it was put, and one
-// past either end stops at the end, so the next arrow the other way moves
-// the view at once instead of first unwinding presses that showed nothing.
-func TestClampTop(t *testing.T) {
-	cases := []struct {
-		name             string
-		top, total, view int
-		want             int
-	}{
-		{"inside the body stays put", 6, 20, 10, 6},
-		{"past the end stops at the last screen", 15, 20, 10, 10},
-		{"above the start stops at the first line", -3, 20, 10, 0},
-		{"a body that fits never scrolls", 2, 6, 10, 0},
+func TestBoardWindowKeepsTheRightHeadingsAcrossSections(t *testing.T) {
+	boards := []render.Board{
+		{Header: []string{"Claude Code", "weekly"}, Groups: [][]string{{"c1", "c2"}}},
+		{Header: []string{"Codex", "primary"}, Groups: [][]string{{"x1", "x2"}}},
+		{Header: []string{"Antigravity", "Gemini"}, Groups: [][]string{{"g1"}}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := clampTop(tc.top, tc.total, tc.view); got != tc.want {
-				t.Fatalf("clampTop(%d,%d,%d) = %d, want %d", tc.top, tc.total, tc.view, got, tc.want)
+	// Eleven lines of data and headings plus the footer fit in thirteen
+	// rows if the gaps give way. Growing the screen resets the scroll.
+	if frame, top, scrolls, _ := boardWindow(boards, 4, 13); top != 0 || scrolls || len(frame) != 11 || frame[10] != "g1" {
+		t.Fatalf("should fit all three without scrolling: %v", frame)
+	}
+	for h := 1; h <= 16; h++ {
+		var seen []string
+		for i := -1; i <= 5; i++ {
+			frame, top, _, footer := boardWindow(boards, i, h)
+			size := len(frame)
+			if footer {
+				size += 2
 			}
-		})
+			if size > h || top < 0 || top > max(0, i) {
+				t.Fatalf("h=%d i=%d top=%d frame=%v", h, i, top, frame)
+			}
+			first := []string{"c1", "c2", "x1", "x2", "g1"}[top]
+			heading := boards[top/2].Header
+			n := min(h-1, len(heading))
+			if !slices.Equal(frame[:n], heading[:n]) || frame[n] != first {
+				t.Fatalf("h=%d top=%d: want %v above %s, got %v", h, top, heading[:n], first, frame)
+			}
+			seen = append(seen, frame...)
+		}
+		for _, row := range []string{"c1", "c2", "x1", "x2", "g1"} {
+			if !slices.Contains(seen, row) {
+				t.Errorf("h=%d: %s unreachable", h, row)
+			}
+		}
 	}
 }

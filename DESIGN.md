@@ -5,7 +5,7 @@ Code logins on one machine, each keyed to its own config dir, several
 Codex CLI logins, each keyed to its own home, and the machine's one
 Antigravity CLI sign-in, whose quota it shows and which it never launches. It answers "which account has
 headroom left?" and lets the user act on the answer (the account board,
-`accounts`: live and self-refreshing on a terminal with a page per vendor,
+`accounts`: live and self-refreshing on a terminal with a section per vendor,
 one frame off it, one row per account under `--compact`, a versioned document
 under `--json`), turns the chosen account into a running session — a new one,
 or one continued on the account that last drove it (`launch` — see The launch
@@ -688,23 +688,22 @@ asking after a few minutes without a keypress, since a surface that polls for
 hours with nobody looking is the background daemon this design declines to
 have, wearing a TUI.
 
-The interactive board is one page per present vendor, and it is read-only:
-no key on it records routing or starts a session. It once pinned the row
-under its cursor on enter, and a stray enter on a board opened only to read
-it took every later bare launch out of automatic placement; choosing an
-account is naming it for one launch. A page owns its list, scroll position,
-schedule and its in-flight round, so a result lands on the page that started
-the round and never on whichever page is visible when it arrives. Only the
-visible page starts rounds: a hidden page keeps its figures and their age,
-its deadline never wakes the loop, and one that passed while hidden is
-simply due at the next tick. Tab switches pages, the arrows scroll a board
-taller than the terminal, the tab bar ranks with the header when the
-terminal is short, and quitting exits 0. With one vendor there is no tab bar
-and no heading. Off a terminal each present
-vendor runs one round, side by side, and the pages print in vendor order
-under a heading each.
+The board puts every present vendor in one list so the reader can
+compare subscriptions at a glance. A section keeps its own columns
+because the windows mean different things. The board has one scroll
+position. When space is short, a row of figures takes priority, then its
+vendor and column headings, then the footer. A single vendor needs no
+heading. Off a terminal each present vendor runs one round in parallel
+and the sections print in vendor order.
 
-`r` means *ask now*, and the claim — never the board's loop — answers. A
+Every section refreshes when the board opens, even below the fold. Each
+has its own schedule, shown beside the vendor name or in the footer for
+a single vendor. Scrolling moves the view through the list. The board is read-only.
+No key records routing or starts a session, since a stray enter on a
+board opened only to read it could otherwise change later bare launches.
+Quitting exits 0.
+
+`r` asks every section to refresh. The claim decides what it may spend. A
 round owns its account list and result channel until the channel has closed
 and drained. Its local half re-reads everything free (health,
 discovery, credentials, the store's replay of what another
@@ -718,7 +717,7 @@ refusal can itself cost more than it buys. The one veto is a 30-second floor
 between rounds — spawn hygiene for the local half's per-account auth probe
 under a held key, never budget arithmetic — inside which the press queues a
 round that fires the moment the floor passes, unattended included, because
-it was asked for. The status line briefly acknowledges the completed round:
+it was asked for. Each section briefly acknowledges its completed round —
 "all current" for successful responses, including an empty limits array;
 "usage in …" when an answer is still deferred. Eligibility for a future
 request belongs to scheduling and does not make a successful answer deferred.
@@ -1468,7 +1467,7 @@ Google's Antigravity CLI, `agy`, is observed and never launched. The board,
 `limits`, `accounts --compact`, `--json`, `refresh` and `check` cover it
 wherever agy has run; `launch`, `login` and `headless` do not take it,
 `accounts add`, `remove` and `reserve` refuse it (`accounts.ErrOneSignIn`),
-and its page carries no next-launch mark. The owner runs one Antigravity
+and its section carries no next-launch mark. The owner runs one Antigravity
 account and asked for its quota beside the others; placement, login and
 headless tokens were weighed and are impossible here, for the first two
 facts below. A documented way for agy to hold a second sign-in reopens it.
@@ -1532,7 +1531,7 @@ format, environment policy, presence — every path derived from one home
 (`HEADROOM_HOME`, else `$HOME`). `accounts.Discover(scope)` returns a `Set` that owns `Select`,
 `Has` and `KnownDir`; an `Account` carries its scope, so no operation
 takes a scope beside an account. The set travels with whatever was built from
-it — a round, the page that shows it, the disk snapshot — and is never rebuilt
+it — a round, the section that shows it, the disk snapshot — and is never rebuilt
 from a scope plus a list. Each vendor keeps its own `.order`, `.reserved`
 and `state.json` under its own accounts root.
 
@@ -1580,15 +1579,14 @@ and `state.json` under its own accounts root.
   documents are read), claim, fetches and results. `Prepare` is the local
   half, `Fetch` the budget half; each result carries its round, so `Apply`
   ignores another round's. `FromDisk` is `limits`' read, with no request on
-  any row. The board is a page per present vendor (`app/page.go`), holding
-  its round, selection, schedule and result channel until the channel closes
-  and drains, so a result lands on the page that started it and only the
-  visible page starts rounds; `picker.step` (`app/picker.go`) is the one place
-  results are routed and rounds started. A page's schedule moves by its
-  events alone — a round started, the `r` key, the loop's second, a result
-  or its channel closing — on one clock, with the channel the only record
-  of a round in flight. Selection survives rediscovery by
-  account name. Off a terminal the board prints one frame (`app/board.go`);
+  any row. Each board section (`internal/app/section.go`) owns a vendor's
+  round and schedule. The picker (`internal/app/picker.go`) receives every
+  result and close with its section attached. An account index only has
+  meaning within the round that issued it, and the section cannot start
+  another round until that round drains. The regression case in
+  `internal/app/sections_test.go` has each vendor answer at the same
+  account index, with the last vendor answering first.
+  Off a terminal the board prints one frame (`internal/app/board.go`).
   `--json` serializes the same rounds.
 - **Sessions.** `internal/sessions` reads what a launch weighs about
   sessions: the live registry and its claims' verification (`InspectClaims`,
@@ -1734,15 +1732,13 @@ through the real binary: five launches started together reach five
 accounts, each one line in the launch log, a session named on its first turn
 resumes on the same account, the board marks one account's row, and no key
 on the board writes routing. Each retired verb exits 2 with nothing on
-stdout. The harness sets `HEADROOM_HOME`, from which both accounts roots
-derive, and points both usage URLs at a closed port. Codex's fixture root
-does not exist until its block creates it — so every frame before that is
-the single-vendor one — and Codex is present for one block that pins the
-two-vendor print, tab switching, and keys on the Codex page writing nothing.
+stdout. The harness sets `HEADROOM_HOME` to a temporary home and points
+both usage URLs at a closed port. It covers the single-vendor frame,
+multi-vendor print and all sections together on the compact board,
+including a reading from a stub `agy` before any keypress.
 Signals must restore the terminal before exit. The harness uses fixture
 `claude` and `security` commands and an `ssh` that fails the run if any case
-reaches for another machine, and redirects account and session state
-into a temporary home. Signal cases address the recorded fixture child PID.
+reaches for another machine. Signal cases address the recorded fixture child PID.
 An outer shell checks terminal state after exit; the tmux scrollback case
 skips when tmux is absent. The dotfiles repo's
 `zsh/.config/zsh/tests/claude-launch.test.zsh` tests its shell wrappers

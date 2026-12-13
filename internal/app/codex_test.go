@@ -356,9 +356,9 @@ func TestScopeSpacingReachesFreshnessAndTheIdleCadence(t *testing.T) {
 		}
 	}
 	clock := newFakeClock()
-	pg := &page{scope: f.scope, st: st, now: clock.Now} // nothing to ask about: the idle cadence
-	pg.schedule()
-	if wait := refreshIn(t, pg, clock.Now()); wait < 6*time.Minute || wait > 8*time.Minute {
+	sec := &section{scope: f.scope, st: st, now: clock.Now} // nothing to ask about: the idle cadence
+	sec.schedule()
+	if wait := refreshIn(t, sec, clock.Now()); wait < 6*time.Minute || wait > 8*time.Minute {
 		t.Errorf("idle cadence %v, want the scope's spacing", wait)
 	}
 }

@@ -1,12 +1,8 @@
 package render
 
-// The board as one rendering: every account's view, in one of two layouts,
-// assembled here and nowhere else. The picker and the one-shot print both
-// consume the result — the picker adds a selection mark and windows the
-// groups to the screen, the print writes them out — and neither computes a
-// column, a width or a caption of its own. Two callers each assembling a
-// table is how a header and its rows come to disagree; one function that
-// returns both is how they cannot.
+// The picker and the one-shot print share one rendering for each vendor.
+// The picker fits the result to the screen, the print writes it out in
+// full, and neither computes a column, a width or a caption of its own.
 
 import (
 	"fmt"
@@ -33,11 +29,8 @@ const (
 	LayoutCompact
 )
 
-// Board is a rendered board before selection and windowing: Header is chrome
-// the picker keeps above the scrolled body — the legend, and the compact
-// layout's column headings — and Groups holds one line group per account in
-// the views' order. The one-shot print and the picker both draw Header, then
-// Body.
+// Board holds one vendor's heading lines and one group per account.
+// The picker keeps the header in sight as the account rows scroll.
 type Board struct {
 	Header []string
 	Groups [][]string
@@ -62,14 +55,18 @@ func (b Board) Body() []string {
 // the terminal and clips to it — but every line is one physical row of
 // sanitized text, which is what the in-place redraw needs.
 func (p Palette) Board(views []accountstate.Facts, now int64, layout Layout, width int) Board {
+	b := p.Table(views, now, layout, width)
+	if layout == LayoutCompact && launched(views) {
+		b.Header = append([]string{p.Dim + "→ marks the account the next launch takes" + p.Rst}, b.Header...)
+	}
+	return b
+}
+
+// Table renders one vendor's columns and rows. The live board shares one
+// legend across its sections, while the print gives each table its own.
+func (p Palette) Table(views []accountstate.Facts, now int64, layout Layout, width int) Board {
 	if layout == LayoutCompact {
-		b := p.compactBoard(views, now, width)
-		if launched(views) {
-			// The compact row's bare → needs saying; the block's "← next"
-			// says itself.
-			b.Header = append([]string{p.Dim + "→ marks the account the next launch takes" + p.Rst}, b.Header...)
-		}
-		return b
+		return p.compactBoard(views, now, width)
 	}
 	lw := labelWidth(views)
 	b := Board{Groups: make([][]string, len(views)), blocks: true}
@@ -81,8 +78,8 @@ func (p Palette) Board(views []accountstate.Facts, now int64, layout Layout, wid
 
 // launched reports a board whose accounts a launch can take — every vendor's
 // but Antigravity's, which headroom observes and never launches, so no row of
-// its page is ever marked and the legend for the mark would explain nothing.
-// A board is one page, so one vendor.
+// its section is ever marked and the legend for the mark would explain nothing.
+// A board is one section, so one vendor.
 func launched(views []accountstate.Facts) bool {
 	if len(views) == 0 {
 		return true
@@ -104,9 +101,8 @@ const (
 	// the name column starts giving way: enough for "not logged in — run
 	// x-alice and /login" to keep its verb on an 80-column terminal.
 	captionReserve = 24
-	// selectionPrefix is the picker's mark column ("▶ "), reserved in the
-	// width arithmetic whether or not the caller draws one.
-	selectionPrefix = 2
+	// boardIndent is the live board's left margin.
+	boardIndent = 2
 	// marksWidth holds the next mark and the dir-mismatch mark.
 	marksWidth = 2
 	colGap     = "  "
@@ -117,7 +113,7 @@ const (
 // Codex the feature and the window's duration too (two accounts whose
 // `primary` slots run for different lengths are different limits) — and
 // never by the heading derived from it. Columns run in usage.CompareRows'
-// order, which is the vendor's to decide; pages never share a table, so one
+// order, which is the vendor's to decide; sections never share a table, so one
 // vendor's order is all a board needs. A row whose identity failed the
 // contract forms no column, because a limit that cannot say which limit it is
 // has no place to be compared in.
@@ -155,7 +151,7 @@ func columns(views []accountstate.Facts) []column {
 		}
 	}
 	if len(cols) > 0 {
-		vendor := views[0].Vendor // a board is one page, so one vendor
+		vendor := views[0].Vendor // a board is one section, so one vendor
 		slices.SortStableFunc(cols, func(a, b column) int { return usage.CompareRows(vendor, a.id, b.id) })
 	}
 	return cols
@@ -294,7 +290,7 @@ func budget(views []accountstate.Facts, cols []column, width int) int {
 	}
 	nameW := max(min(longest, nameCap), 1)
 	fixed := func() int {
-		n := selectionPrefix + 1 + marksWidth
+		n := boardIndent + 1 + marksWidth
 		for _, c := range cols {
 			n += len(colGap) + c.width
 		}

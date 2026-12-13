@@ -4,9 +4,8 @@ Several Claude Code subscriptions on one machine, each logged in under its
 own config dir. headroom is the instrument for that setup: it shows which
 account has quota left, starts each session on the least-loaded account (or
 the one you name), and lets a conversation move between accounts — so a rate
-limit on one subscription stops nothing. It does the same for several Codex
-CLI subscriptions: the board gets a Codex page, and the same launcher starts
-`codex`. Google's Antigravity CLI gets a page too, for its quota only.
+limit on one subscription stops nothing. It does the same for Codex CLI
+subscriptions and shows quota for Google's Antigravity CLI.
 
 ```
 alice@example.com (max 20x · headroom launch --account alice@example.com)
@@ -22,22 +21,28 @@ bob@example.com (max 5x · headroom launch --account bob@example.com)  ← next
 
 ### 1. See how much each account has left
 
-`headroom` is the board: every account's 5-hour and weekly limits as live
-bars, refreshing while it stays open, with the command that launches each
-account and `← next` on the one a bare launch would take; no key on it
-changes where a launch goes. It reads the same endpoint Claude Code's own
-`/usage` screen reads, subject to a shared per-account request budget. A deferred or failed refresh keeps the newest
-usable observation, with its age and request status alongside the figures.
-Severity colours remain visible when data is stale.
+`headroom` shows **Claude Code, Codex and Antigravity** in one scrolling
+list, in that order, wherever each is installed. Use `headroom accounts
+--compact` for one row per account. Each section refreshes on its own
+schedule. Press **r** to refresh them all, **↑/↓** to scroll and **q** to quit.
+
+The bars show each account's 5-hour and weekly limits. For Claude Code and
+Codex, `← next` marks the account a bare launch of that vendor would take.
+No key on the board changes where a launch goes.
+
+Claude Code figures come from the endpoint its own `/usage` screen reads,
+subject to a shared per-account request budget. A deferred or failed
+refresh keeps the newest usable observation, with its age and request
+status alongside the figures. Severity colours remain visible when data is
+stale.
 
 `headroom limits` always emits JSON from disk, for scripts and status lines.
 `headroom --json` probes and refreshes within the same request budget as
 the board.
 
-With `agy` signed in on the machine, the board has an Antigravity page: the
-Gemini and the Claude and GPT windows of its one sign-in. headroom reads them
-by running `agy -p /usage` itself, never touches agy's login, and never
-launches it.
+The Antigravity section shows the limits for Gemini and the separate
+limits shared by Claude and GPT. headroom reads the machine's one sign-in
+through `agy -p /usage`. It never touches agy's login or starts a session.
 
 ### 2. Spread sessions across accounts
 
@@ -83,7 +88,7 @@ session last is its owner.
 
 ### 4. The same, for Codex
 
-With Codex on the machine the board has a second page — **tab** switches:
+Use `headroom accounts --vendor codex` to see just the Codex accounts.
 
 - `headroom launch --vendor codex` — `codex` on the least-loaded Codex
   account; `--account <email>` for one session on the account named.

@@ -141,7 +141,7 @@ func TestSuccessfulRefreshPresentation(t *testing.T) {
 	for _, state := range []accountstate.AttemptState{accountstate.AttemptOK, accountstate.AttemptNoLimits} {
 		accts := []accountstate.Account{{Acct: accounts.Account{Name: "a"}, View: accountstate.Facts{
 			Attempt: accountstate.Attempt{State: state, HTTPCode: 200, NextEligibleAt: time.Now().Add(90 * time.Second).Unix()}}}}
-		ui := page{round: round.Of(accounts.Set{}, nil, accts)}
+		ui := section{round: round.Of(accounts.Set{}, nil, accts)}
 		if got := ui.ackString(time.Now()); !strings.Contains(got, "all current") {
 			t.Errorf("%v: ack=%q", state, got)
 		}

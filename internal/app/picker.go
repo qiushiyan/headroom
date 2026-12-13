@@ -9,7 +9,6 @@ import (
 	"github.com/qiushiyan/headroom/internal/accountstate"
 	"github.com/qiushiyan/headroom/internal/config"
 	"github.com/qiushiyan/headroom/internal/render"
-	"github.com/qiushiyan/headroom/internal/round"
 	"github.com/qiushiyan/headroom/internal/tui"
 )
 
@@ -44,9 +43,8 @@ func notActionable(list []accountstate.Account, now int64) (blocked, stale int) 
 	return blocked, stale
 }
 
-// picker is the interactive board: the pages, which one is visible, and the
-// terminal. Only the visible page starts rounds; a hidden page keeps its
-// figures and their age, and its deadline never wakes the loop.
+// The picker scrolls all vendors together. Each section refreshes on its
+// own schedule, with one shared clock for presence.
 //
 // The board is read-only: no key on it records routing or starts a session.
 // Its enter once pinned the selected row, and a stray enter on a board opened
@@ -54,19 +52,18 @@ func notActionable(list []accountstate.Account, now int64) (blocked, stale int) 
 // account is chosen by naming it for one launch (`launch --account`, a shell's
 // x-<name>); every other launch is placed.
 type picker struct {
-	pages   []*page
-	visible int
-	p       render.Palette
-	fp      *framePrinter
-	layout  render.Layout
-	lastKey time.Time // presence
+	sections []*section
+	events   chan sectionEvent
+	top      int // first body row in view, across all sections
+	p        render.Palette
+	fp       *framePrinter
+	layout   render.Layout
+	lastKey  time.Time // presence
 
-	// now is the board's clock, the one its pages read too; nil is the wall
+	// now is the board's clock, the one its sections read too; nil is the wall
 	// clock.
 	now func() time.Time
 }
-
-func (ui *picker) page() *page { return ui.pages[ui.visible] }
 
 func (ui *picker) clock() time.Time {
 	if ui.now != nil {
@@ -94,12 +91,12 @@ func runPicker(std Streams, term Terminal, scopes []config.Scope, layout render.
 		lastKey: time.Now(),
 	}
 	for _, scope := range scopes {
-		ui.pages = append(ui.pages, newPage(scope, deps))
+		ui.sections = append(ui.sections, newSection(scope, deps))
 	}
 	// Every exit — a quit key, the deferred Close, a signal death — steps
 	// below the newline-less frame through the same once-guarded path.
 	t.OnClose(ui.fp.finish)
-	ui.show(ctx, 0)
+	ui.start(ctx)
 	ui.draw()
 
 	tick := time.NewTicker(time.Second)
@@ -114,40 +111,35 @@ func runPicker(std Streams, term Terminal, scopes []config.Scope, layout render.
 	return nil
 }
 
-// step is one turn of the board's loop: one refresh result, one tick or one
-// key, and whether that key quit the board. It is the only place results are
-// routed and rounds are started, which is what the page model's two promises
-// rest on — a result is applied to the page whose channel delivered it,
-// whichever page is visible, and only the visible page is ever asked whether
-// a round is due.
-func (ui *picker) step(ctx context.Context, tick <-chan time.Time, keys <-chan tui.Key) (quit bool) {
-	// The vendor set is closed at two, so the loop receives from every
-	// page's channel by name. A page with no round in flight has a nil
-	// channel, which never delivers.
-	var second <-chan round.Result
-	if len(ui.pages) > 1 {
-		second = ui.pages[1].updates
+func (ui *picker) start(ctx context.Context) {
+	ui.events = make(chan sectionEvent)
+	for _, sec := range ui.sections {
+		sec.events = ui.events
+		sec.now = ui.now
+		sec.startRound(ctx, false)
 	}
+}
+
+// step applies one result, tick or key. Scroll position affects only draw.
+func (ui *picker) step(ctx context.Context, tick <-chan time.Time, keys <-chan tui.Key) (quit bool) {
 	select {
-	case u, open := <-ui.pages[0].updates:
-		ui.pages[0].receive(u, open)
-	case u, open := <-second:
-		ui.pages[1].receive(u, open)
+	case ev := <-ui.events:
+		ev.section.receive(ev.result, ev.open)
 	case <-tick:
-		ui.page().tick(ctx, ui.lastKey)
+		for _, sec := range ui.sections {
+			sec.tick(ctx, ui.lastKey)
+		}
 	case k := <-keys:
 		ui.lastKey = ui.clock()
-		pg := ui.page()
 		switch {
 		case k.Kind == tui.KeyUp || k == tui.Key{Kind: tui.KeyRune, Rune: 'k'}:
-			pg.top--
+			ui.top--
 		case k.Kind == tui.KeyDown || k == tui.Key{Kind: tui.KeyRune, Rune: 'j'}:
-			// Past the end is clamped by the next draw, which knows the height.
-			pg.top++
-		case k.Kind == tui.KeyTab:
-			ui.show(ctx, (ui.visible+1)%len(ui.pages))
+			ui.top++
 		case k == tui.Key{Kind: tui.KeyRune, Rune: 'r'}:
-			pg.refresh(ctx)
+			for _, sec := range ui.sections {
+				sec.refresh(ctx)
+			}
 		case isCancelKey(k):
 			return true
 		}
@@ -155,129 +147,74 @@ func (ui *picker) step(ctx context.Context, tick <-chan time.Time, keys <-chan t
 	return false
 }
 
-// show makes a page visible. A page seen for the first time has nothing to
-// draw, so its first round starts now; one whose deadline passed while it was
-// hidden is simply due at the next tick. Each page keeps its own scroll.
-func (ui *picker) show(ctx context.Context, i int) {
-	ui.visible = i
-	pg := ui.pages[i]
-	if pg.round == nil && pg.updates == nil {
-		pg.startRound(ctx, false)
-	}
-}
-
 func (ui *picker) draw() {
-	now := ui.clock()
-	pg := ui.page()
-	pg.markAt(now)
-	// One geometry reading builds and prints the frame: a resize landing
-	// mid-draw hits the next tick, never a frame windowed to one screen and
-	// printed to another.
+	// One geometry reading builds and prints the frame, even during a resize.
 	w, h := ui.fp.geometry()
-	accts := pg.accounts()
-	b := ui.p.Board(views(accts), now.Unix(), ui.layout, w)
-	// The tab bar is part of the header: it ranks with the column headings
-	// when the terminal is too short for everything. One page has no bar, and
-	// its frame is what it always was.
-	var header []string
-	if bar := ui.tabBar(); bar != "" {
-		header = append(header, "  "+bar)
-		if ui.layout == render.LayoutBlocks {
-			header = append(header, "")
+	ui.fp.print(ui.frame(w, h), w, h)
+}
+
+func (ui *picker) frame(w, h int) []string {
+	now := ui.clock()
+	boards := make([]render.Board, len(ui.sections))
+	for i, sec := range ui.sections {
+		sec.markAt(now)
+		rows := views(sec.accounts())
+		if len(boards) == 1 {
+			boards[i] = ui.p.Board(rows, now.Unix(), ui.layout, w)
+			continue
 		}
+		b := ui.p.Table(rows, now.Unix(), ui.layout, w)
+		title := ui.p.Bold + sec.scope.Vendor.Title() + ui.p.Rst
+		title += "  " + ui.p.Dim + sec.refreshStatus(ui.lastKey) + ui.p.Rst
+		b.Header = append([]string{title}, b.Header...)
+		boards[i] = b
 	}
-	for _, line := range b.Header {
-		header = append(header, "  "+line)
-	}
-	var body []string
-	for _, line := range b.Body() {
+
+	frame, top, scrolls, footer := boardWindow(boards, ui.top, h)
+	ui.top = top
+	for i, line := range frame {
 		if line != "" {
-			line = "  " + line
+			frame[i] = "  " + line
 		}
-		body = append(body, line)
 	}
-	// Fit the board to the terminal — framePrinter's move-up arithmetic
-	// cannot survive a frame taller than the screen, and its own clamp cuts
-	// blindly from the tail. The footer is two lines whatever it says.
-	var keepHeader, keepFooter bool
-	var view int
-	pg.top, view, keepHeader, keepFooter = boardWindow(pg.top, len(body), len(header), 2, h)
-	var footer []string
-	if keepFooter {
-		footer = []string{"", ui.p.Dim + ui.status(now, view < len(body)) + ui.p.Rst}
+	if footer {
+		frame = append(frame, "", ui.p.Dim+ui.status(now, scrolls)+ui.p.Rst)
 	}
-	body = body[pg.top : pg.top+view]
-	if !keepHeader {
-		header = nil
-	}
-	frame := append(header, body...)
-	ui.fp.print(append(frame, footer...), w, h)
+	return frame
 }
 
-// tabBar names every page and marks the visible one. "" with a single page.
-func (ui *picker) tabBar() string {
-	if len(ui.pages) < 2 {
-		return ""
-	}
-	parts := make([]string, len(ui.pages))
-	for i, pg := range ui.pages {
-		title := " " + pg.scope.Vendor.Title() + " "
-		if i == ui.visible {
-			parts[i] = ui.p.Rev + ui.p.Bold + title + ui.p.Rst
-		} else {
-			parts[i] = ui.p.Dim + title + ui.p.Rst
-		}
-	}
-	if ui.p.Rev == "" {
-		// No colour to carry the mark: brackets do.
-		for i, pg := range ui.pages {
-			parts[i] = " " + pg.scope.Vendor.Title() + " "
-			if i == ui.visible {
-				parts[i] = "[" + pg.scope.Vendor.Title() + "]"
-			}
-		}
-	}
-	return strings.Join(parts, " ")
-}
-
-// status is the board's one footer line. Clause order is clip order —
-// render.Clip cuts from the right, so what must survive a narrow terminal
-// comes first: the refresh state (the user's most recent question), then the
-// two warnings, then the hints as the designated casualty. scrolls says the
-// board is taller than the terminal, the one case the arrows do anything.
+// status gives warnings once across the board. A single vendor has no
+// heading, so its refresh state stays in the footer.
 func (ui *picker) status(now time.Time, scrolls bool) string {
-	pg := ui.page()
 	var parts []string
-	if s := pg.refreshStatus(ui.lastKey); s != "" {
-		parts = append(parts, s)
+	if len(ui.sections) == 1 {
+		if s := ui.sections[0].refreshStatus(ui.lastKey); s != "" {
+			parts = append(parts, s)
+		}
 	}
-	if pg.scope.PrimaryLaunchRefused() {
-		// launch refuses the primary under a relocated home (the board is
-		// describing a tree a bare launch would not use); the board must say
-		// so before someone picks it.
+	var primaryRefused bool
+	var blocked, stale int
+	for _, sec := range ui.sections {
+		primaryRefused = primaryRefused || sec.scope.PrimaryLaunchRefused()
+		b, s := notActionable(sec.accounts(), now.Unix())
+		blocked += b
+		stale += s
+	}
+	if primaryRefused {
 		parts = append(parts, "HEADROOM_HOME set — primary launches refuse")
 	}
-	accts := pg.accounts()
-	blocked, stale := notActionable(accts, now.Unix())
 	if blocked > 0 {
-		// Positive evidence from the vendor, not age: these accounts are not
-		// grounds for a choice whatever their percentages say.
 		parts = append(parts, fmt.Sprintf("%d blocked by the vendor", blocked))
 	}
 	if stale > 0 {
-		// The picker's whole purpose is choosing on current headroom. An
-		// account is grounds for a choice only when it is usable, its figures
-		// are current, and no window has rolled over since they were taken.
 		parts = append(parts, fmt.Sprintf("%d too old to pick on", stale))
 	}
-	var hints []string
-	if len(ui.pages) > 1 {
-		hints = append(hints, "tab switch")
-	}
 	if scrolls {
-		hints = append(hints, "↑/↓ scroll")
+		parts = append(parts, "↑/↓ scroll")
 	}
-	hints = append(hints, "r refresh", "q quit")
-	parts = append(parts, hints...)
+	parts = append(parts, "r refresh", "q quit")
+	if len(ui.sections) > 1 && ui.layout == render.LayoutCompact {
+		parts = append(parts, "→ next launch")
+	}
 	return strings.Join(parts, " · ")
 }

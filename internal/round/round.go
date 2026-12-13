@@ -58,7 +58,7 @@ type Deps struct {
 
 // Round is one vendor's round: the scope and store it ran under, the set it
 // discovered, the problems of the vendor's own state file as it loaded it,
-// and a row per account. The picker's page, the one-shot print, --json and
+// and a row per account. The picker's section, the one-shot print, --json and
 // limits each hold one per vendor, so the rows and the marks cannot come from
 // two reads.
 type Round struct {

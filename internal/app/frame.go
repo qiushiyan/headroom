@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 
@@ -136,32 +137,55 @@ func (f *framePrinter) finish() {
 	f.prev = 0
 }
 
-// boardWindow decides what the board shows on a screen of h rows: the body
-// from line top, clamped so the view is never past either end; the header (the
-// compact layout's column headings — none in the block layout) and the footer
-// (warnings, refresh state) render whenever a body row can stand beside them,
-// and on a terminal too short for all of it the body outranks the header,
-// which outranks the footer — a row of figures is unreadable without its
-// headings, and the refresh countdown is the one thing a reader can do
-// without. Pure so the arithmetic is table-testable.
-func boardWindow(top, bodyLen, headerLen, footerLen, h int) (newTop, view int, keepHeader, keepFooter bool) {
-	switch {
-	case bodyLen+headerLen+footerLen <= h:
-		return 0, bodyLen, true, true
-	case h-headerLen-footerLen >= 1:
-		view := h - headerLen - footerLen
-		return clampTop(top, bodyLen, view), view, true, true
-	case h-headerLen >= 1:
-		view := h - headerLen
-		return clampTop(top, bodyLen, view), view, true, false
-	default:
-		view := min(h, bodyLen)
-		return clampTop(top, bodyLen, view), view, false, false
+// boardWindow scrolls by body row. Each row can be the first one on
+// screen, with its own vendor's heading and columns pinned above it.
+// At a section boundary a single key skips the gap and the new headings.
+// Give a short screen a row of data first, then headings, then the footer.
+func boardWindow(boards []render.Board, top, h int) (frame []string, first int, scrolls, footer bool) {
+	type anchor struct {
+		start  int // where the header fits immediately above this row
+		header []string
 	}
-}
+	var rows []anchor
+	var lines []string
+	headerHeight, headings := 0, 0
+	for _, b := range boards {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		header := b.Header[:min(len(b.Header), h-1)]
+		headerHeight = max(headerHeight, len(header))
+		headings += len(header)
+		lines = append(lines, header...)
+		for _, line := range b.Body() {
+			if line != "" {
+				rows = append(rows, anchor{len(lines) - len(header), header})
+			}
+			lines = append(lines, line)
+		}
+	}
 
-// clampTop keeps the board's viewport inside the body: a scroll past the end
-// stops at the last full screen, and one above the start at the first line.
-func clampTop(top, total, view int) int {
-	return max(0, min(top, total-view))
+	const footerHeight = 2
+	footer = h >= headerHeight+1+footerHeight
+	if footer {
+		h -= footerHeight
+	}
+	// Prefer seeing every vendor over keeping blank lines between groups.
+	if len(boards) > 1 && len(lines) > h && headings+len(rows) <= h {
+		return slices.DeleteFunc(lines, func(s string) bool { return s == "" }), 0, false, footer
+	}
+	if len(lines) <= h || len(rows) == 0 {
+		return lines[:min(h, len(lines))], 0, false, footer
+	}
+
+	// Stop at the first position that shows the last row. A resize or a
+	// shorter round can move that position back up the board.
+	top = max(0, min(top, len(rows)-1))
+	for top > 0 && rows[top-1].start+h >= len(lines) {
+		top--
+	}
+	a := rows[top]
+	frame = lines[a.start:min(a.start+h, len(lines))]
+	copy(frame, a.header)
+	return frame, top, true, footer
 }

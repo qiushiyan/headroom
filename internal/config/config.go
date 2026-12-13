@@ -36,7 +36,7 @@ const (
 // Vendors is the closed set in display order: Claude Code first.
 var Vendors = []Vendor{Claude, Codex, Agy}
 
-// Title is the vendor's product name, for headings and the tab bar.
+// Title is the vendor's product name, for section headings.
 func (v Vendor) Title() string {
 	switch v {
 	case Codex:
