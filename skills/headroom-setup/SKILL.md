@@ -56,7 +56,7 @@ line.
    `--share-config=<dir>` links every entry of a config package.
 2. Hand the user: `headroom launch --vendor codex --account <email> -- login`,
    logging in as **that** email. Codex has no in-session `/login`.
-3. `headroom` — tab to the Codex page.
+3. `headroom` — check the Codex section.
 
 Done when the row shows a plan; usage reads *unknown* until the first
 refresh. A home whose login lives in Codex's keyring credential store shows
@@ -69,7 +69,7 @@ process runs.
 
 Nothing to add: agy keeps one sign-in per macOS user, and headroom only reads
 its quota. The user runs `agy` once at the machine and signs in; the board's
-Antigravity page appears. `accounts add`, `remove` and `reserve` with
+Antigravity section appears. `accounts add`, `remove` and `reserve` with
 `--vendor agy` refuse, and nothing launches it through headroom.
 
 ## The same accounts on several machines

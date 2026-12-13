@@ -39,9 +39,11 @@ holds across commands:
   relative `HEADROOM_HOME` — makes every command except help, `version` and
   `check` exit 1 until it is fixed; `check` reports it as a `config:` FAIL.
 - **The board, three ways.** `headroom`, `headroom board` and `headroom
-  accounts` are the same board; `--compact` draws one row per account and
-  `--json` prints the document after one refresh round. `headroom limits`
-  prints that document from disk alone, for a script or a status line.
+  accounts` show one list in vendor order — Claude Code, Codex, Antigravity.
+  Each section refreshes independently. `--compact` draws one row per
+  account. `--json` prints one document after a refresh round for each
+  included vendor. `headroom limits` prints that document from disk alone,
+  for a script or a status line.
 - **Retired verbs** — `sessions`, `resume`, `resolve`, `launches`,
   `accounts ledger` — and the flags `launch --auto` and `--last` are unknown
   words: headroom refuses them before reading any configuration, on stderr,

@@ -16,13 +16,12 @@ shell's `x-<name>`) — quote that spelling.
 
 ## Read
 
-- **Quota**: `headroom` — one frame off a terminal; every account's 5-hour
-  and weekly bars, its launcher, and `← next` on the account a bare launch
-  would take from those figures (`→` in `headroom accounts --compact`, one
-  row per account). The board records nothing. `headroom limits` reads from
-  disk and spends no request — the pick for a quick answer or a script; it
-  always emits JSON. `headroom --json` refreshes and emits the board
-  document.
+- **Quota** — `headroom` lists Claude Code, Codex and Antigravity in order.
+  Off a terminal it prints one frame. For Claude Code and Codex, `← next`
+  marks each vendor's next account (`→` in `headroom accounts --compact`,
+  one row per account). The board records no routing. For a quick answer
+  or script, `headroom limits` prints JSON from disk alone and
+  `headroom --json` refreshes before printing the same document.
 - **Health lines, relayed as written**: *not logged in* / *login expired*
   → `headroom login <name>`. *access token stale* → any session on that
   account refreshes it; only *login expired* calls for a login. *login
@@ -144,7 +143,7 @@ shell's `x-<name>`) — quote that spelling.
 `~/.codex` is the Codex primary, `~/.codex-accounts/<email>` each extra.
 Everything above applies with `--vendor codex` on `launch` and
 `accounts add`, except the Fable session, which is Claude Code's alone; the
-board (**tab** switches page), `headroom --json` and `headroom limits`
+board, `headroom --json` and `headroom limits`
 already show every vendor (`--vendor codex` for one), and every JSON account
 carries `"vendor"`.
 
@@ -164,7 +163,7 @@ carries `"vendor"`.
 
 ## Antigravity
 
-The machine's one agy sign-in has a page of its own (`--vendor agy` on the
+The machine's one agy sign-in has its own section (`--vendor agy` on the
 board, `limits` and `refresh`), named by the email its newest reading was
 taken for. headroom reads it by running `agy -p /usage` and never launches
 agy: hand the user `agy` itself. Its lines: *agy exited N — run agy to see
