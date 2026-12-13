@@ -45,7 +45,7 @@ func Mark(set accounts.Set, st *state.Store, accts []accountstate.Account, envir
 	}
 	switch set.Scope.Vendor {
 	case config.Agy:
-		// headroom never launches Antigravity: no account of its page is one
+		// headroom never launches Antigravity: no account of its section is one
 		// a launch would take, and there is no load of headroom's to count.
 		return nil
 	}

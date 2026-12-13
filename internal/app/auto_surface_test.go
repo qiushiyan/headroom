@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -90,13 +89,13 @@ func TestAnOpenBoardMarksAtEachFrame(t *testing.T) {
 	f.observeWeek("a@x.com", 0, 70, time.Hour, time.Minute)
 	f.observeWeek("b@x.com", 0, 0, 7*time.Hour, time.Minute)
 
-	pg := newPage(f.cfg, f.boardDeps())
+	sec := newSection(f.cfg, f.boardDeps())
 	var out strings.Builder
-	ui := &picker{pages: []*page{pg}, p: render.NewPalette(false), lastKey: time.Now(),
+	ui := &picker{sections: []*section{sec}, p: render.NewPalette(false), lastKey: time.Now(),
 		fp: &framePrinter{out: &out, size: func() (int, int, error) { return 120, 60, nil }}}
-	ui.show(context.Background(), 0)
+	ui.start(t.Context())
 	next := func() string {
-		n := nextMarked(pg.accounts())
+		n := nextMarked(sec.accounts())
 		if len(n) != 1 {
 			t.Fatalf("%d rows marked next", len(n))
 		}
@@ -105,7 +104,7 @@ func TestAnOpenBoardMarksAtEachFrame(t *testing.T) {
 	if got := next(); got != "b@x.com" {
 		t.Fatalf("now: marked %s; 80 points over seven hours beat 10 over one", got)
 	}
-	pg.markAt(time.Now().Add(10 * time.Minute))
+	sec.markAt(time.Now().Add(10 * time.Minute))
 	if got := next(); got != "a@x.com" {
 		t.Fatalf("ten minutes on: marked %s; a's 10 points now end within the hour", got)
 	}
@@ -120,10 +119,10 @@ func TestAnOpenBoardMarksAtEachFrame(t *testing.T) {
 // does not offer them. A stray enter on a board opened to read it pinned
 // whatever row the cursor was on.
 func TestTheBoardHasNoRoutingKeys(t *testing.T) {
-	pg, _, _ := injectedPage(t, config.Claude, "c0@x.com", "c1@x.com")
-	ui := &picker{pages: []*page{pg}, p: render.NewPalette(false), lastKey: time.Now()}
-	ctx := context.Background()
-	ui.show(ctx, 0)
+	sec, _ := injectedSection(t, config.Claude, "c0@x.com", "c1@x.com")
+	ui := &picker{sections: []*section{sec}, p: render.NewPalette(false), lastKey: time.Now()}
+	ctx := t.Context()
+	ui.start(ctx)
 	keys := make(chan tui.Key, 1)
 	for _, k := range []tui.Key{{Kind: tui.KeyEnter}, {Kind: tui.KeyRune, Rune: 'a'}} {
 		keys <- k

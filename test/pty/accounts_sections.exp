@@ -1,0 +1,35 @@
+#!/usr/bin/expect -f
+# x-acc's compact board must show all three vendors in the same frame,
+# including the answer from the stub agy. No key starts or reveals a read.
+set timeout 10
+spawn sh -c "stty rows 24 columns 200; exec $env(HEADROOM_BIN) accounts --compact"
+match_max 16384
+expect {
+    "q quit" {
+        set frame $expect_out(buffer)
+        if {[string first "tab switch" $frame] >= 0} {
+            puts "board still offers tabs"
+            exit 2
+        }
+        if {![regexp {Claude Code.*a@x\.com.*Codex.*cx@x\.com.*Antigravity.*Gemini 7d.*gemini@x\.com.*42%} $frame]} {
+            exp_continue -continue_timer
+        }
+    }
+    timeout { puts "never saw all three vendors and the Antigravity reading together"; exit 2 }
+    eof { puts "board closed before showing all three vendors"; exit 2 }
+}
+# Neither enter nor a should record routing. A queued refresh proves the
+# board is still reading keys. run.sh checks both accounts roots.
+send -- "\rar"
+expect {
+    "queued" {}
+    timeout { puts "board stopped responding"; exit 2 }
+    eof { puts "board quit on a non-quit key"; exit 2 }
+}
+send -- "q"
+expect eof
+catch wait result
+if {[lindex $result 3] != 0} {
+    puts "quit exited [lindex $result 3], want 0"
+    exit 2
+}
