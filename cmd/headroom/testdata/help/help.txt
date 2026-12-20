@@ -4,8 +4,8 @@ Usage: headroom [<command>] [flags]
 headroom shows which of this machine's Claude Code and Codex accounts has quota left, launches claude or codex on the account it decides, and continues any Claude Code session on the account that last drove it.
 
 Bare, headroom is the board (see headroom board --help): it shows every account and
-records nothing. A bare headroom launch takes the least-loaded account; headroom launch
---account <name> starts one session on the account named.
+records nothing. A bare headroom launch balances load across accounts. Use headroom
+launch --account <name> for one session on the account named.
 
 An account is a config dir: Claude Code's primary is ~/.claude and the others are
 ~/.claude-accounts/<email>; Codex's are ~/.codex and ~/.codex-accounts/<email>. Commands

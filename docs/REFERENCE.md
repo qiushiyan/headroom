@@ -145,19 +145,24 @@ A bare launch chooses its account, and says what it chose; naming one with
 headroom launch: alice@example.com · auto · 5h 1% · week 3%, resets in 4.2d · load 0 (next: bob@example.com)
 ```
 
-The rule gives each limit one job:
-
-- **The five-hour window ranks accounts**, as *load*: one step per ten points
-  of its usage, one per session the vendor reports as busy on that account,
-  and one per launch made there in the last fifteen minutes. The least-loaded
-  account wins.
-- **Any limit at 80% or above sets an account aside** while another has room.
-  When every account is near a limit, the one whose tightest limit is lowest
-  takes the launch, and the line says so.
-- **Weekly room that lapses first breaks ties**: what is unspent at a reset
-  is gone, so among equally loaded accounts the most room below 80% per hour
-  its window has left goes first, judged on each account's tightest weekly
-  limit. Then the account launched least recently.
+- **Load** counts one step per ten points of five-hour usage, one per busy
+  session and one per launch in the last fifteen minutes. A launch already
+  counted as busy counts once.
+- **A new Claude Code session favours expiring quota.** When a reading at
+  most fifteen minutes old shows the shared week and all reported model
+  weeks resetting within 24 hours, the account ranks one step lighter.
+  `weekly reset soon (−1 load)` explains the adjustment in the launch line
+  and `--dry-run`. The load shown on every surface stays unchanged.
+- **The usual cutoff is 80% on any limit.** An expiring week gets an 85%
+  cutoff. At 80–84% weekly usage the account must have no busy sessions or
+  recent launches to stay in the running. Five-hour limits, known session
+  owners, headless placements and Codex keep the 80% cutoff. If every
+  eligible account is near a limit, an ordinary launch takes the one
+  whose highest usage is lowest. A headless placement waits.
+- **Lowest adjusted load wins.** Ties go to the most room below the weekly
+  cutoff per hour left, judged by the tightest weekly row, then to the
+  account used least recently. `headroom models` still reports `low` at 80%
+  on an applicable limit, even if this launch will use that account.
 - **A model's own weekly limit admits the launches that ask for it**, and
   ranks nothing: with `-- --model fable` (or `claude-fable-…`), an account
   whose Fable figure is 90% or more, or unreadable, cannot take the launch,
@@ -195,22 +200,22 @@ Every launch is recorded, named ones included: they are load too.
 
 A launch that names a session by id (`--resume <id>`, `--session-id <id>`)
 follows the account that last drove it while that account is not near a limit,
-so the session keeps its prompt cache; otherwise it is placed like a new one
-and its new account is recorded, so its next turn follows it there.
+so the session keeps its prompt cache. Otherwise the ordinary cutoffs apply
+and headroom records any move.
 `--continue` and a bare `--resume` are placed like new sessions.
 
-What placement does not do: it places once, at launch. A running session is
-never moved, and a session started on an account can still exhaust it later.
-The step, the 80% and 90% thresholds and the fifteen minutes are policy, not
-measurements.
+Placement happens once, at launch. A long session can exhaust its account.
+Headroom never moves a running session.
 
 Each launch and headless placement appends one line to `launches.jsonl`
 beside `state.json`: when, the vendor, how it was decided, the account, the
 working directory, the session it named and, for a Fable launch, the
-account's Fable figure. Nothing reads it but you:
+account's Fable figure. The log includes any reset preference in load steps.
+`tied` counts accounts at the same adjusted load, including the chosen
+one when it has room.
 
 ```sh
-jq -c 'select(.mode == "auto") | {at, chosen, reason, cwd}' ~/.claude-accounts/launches.jsonl | tail
+jq -c 'select(.mode == "auto") | {at, chosen, reason, reset_credit, tied}' ~/.claude-accounts/launches.jsonl | tail
 ```
 
 Deleting it changes no launch.
@@ -272,7 +277,7 @@ patterns below are what the author runs, reduced to the engine calls:
 
 ```sh
 # the two daily verbs
-x()   { headroom launch -- "$@"; }                   # a session on the least-loaded account
+x()   { headroom launch -- "$@"; }                   # let headroom pick the account
 xa()  { headroom launch --account "$1" -- "${@:2}"; } # one session on <account>
 xacc(){ headroom accounts --compact; }               # the board, one row per account; it records nothing
 

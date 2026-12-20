@@ -1,6 +1,6 @@
 ---
 name: headroom
-description: Day-to-day use of the headroom CLI — quota per Claude Code, Codex or Antigravity account, launching on the least-loaded or a named account, continuing a rate-limited session on another account, checking the board after a vendor update.
+description: Day-to-day use of the headroom CLI — quota per Claude Code, Codex or Antigravity account, automatic and named launches, continuing a rate-limited session on another account, checking the board after a vendor update.
 disable-model-invocation: true
 ---
 
@@ -19,8 +19,9 @@ shell's `x-<name>`) — quote that spelling.
 - **Compare models** — run `headroom models` in the target repository.
   Read the next choice's state and percent used / time to reset. `room`
   counts eligible accounts with fresh readings below 80% over all discovered.
-  Opus and Fable share accounts, so their counts overlap. A launch chooses
-  again. Antigravity groups report usage only.
+  An expiring Claude week can make the next choice `low` even with ready
+  accounts available. Opus and Fable share accounts, so their counts
+  overlap. Antigravity groups report usage only.
 - **Quota** — `headroom` lists Claude Code, Codex and Antigravity in order.
   Off a terminal it prints one frame. For Claude Code and Codex, `← next`
   marks each vendor's next account (`→` in `headroom accounts --compact`,
@@ -50,26 +51,23 @@ shell's `x-<name>`) — quote that spelling.
   load, and why an account is left out. It starts nothing and records nothing.
 - **Where launches went**: `~/.claude-accounts/launches.jsonl` (Codex's
   under `~/.codex-accounts/`), one JSON line per launch and headless
-  placement — `at`, `mode`, `reason`, `chosen`, `cwd`, `session`, and on a
-  line the rule chose (`auto`, `headless`) what the choice rested on:
-  `age_s`, how old the chosen account's figures were; `tied`, how many
-  accounts shared its load, so past 1 the weekly tie-break decided;
-  `excluded`, how many it had to leave out. A launch that asked for a model
+  placement. Use `jq` to check the choice and any reset preference.
+  `tied` counts accounts at the same adjusted load. A launch asking for a model
   with a limit of its own adds `model` (`Fable`), named launches too, and
   `model_pct` with `model_basis` (`stale` is a lower bound) when the account
-  had a figure for it. Read it with `jq`; no command lists it.
+  had a figure for it.
 - **A `sessions:` line** under an account counts the sessions busy on it,
   headless runs included, and the launches of the last fifteen minutes.
 - **Which binary**: `headroom version` — the commit it was built from.
 
 ## Act
 
-- **A session**: `headroom launch [-- <claude args>]` goes to the
-  least-loaded account — five-hour usage plus busy sessions and recent
-  launches, an account near any limit set aside, the weekly room that would
-  lapse first breaking ties. `headroom launch --account <name>` is one
-  session on the account named. Nothing records a choice for later
-  launches. Every launch prints the account it took on stderr before
+- **A session** via `headroom launch [-- <claude args>]` balances five-hour
+  usage, busy sessions and recent launches. `weekly reset soon (−1 load)`
+  favours fresh Claude weeks ending within a day by one step. At 80–84%
+  weekly usage only idle accounts get that preference.
+  `headroom launch --account <name>` names an account for one session.
+  Every launch prints the account it took on stderr before
   `claude` starts (`· auto` or `· named`; `≥12%` there is a lower bound from
   old figures; `N accounts left out, login expired` on an automatic line
   means `headroom login` would bring that quota back).

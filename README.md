@@ -2,9 +2,8 @@
 
 Several Claude Code subscriptions on one machine, each logged in under its
 own config dir. headroom is the instrument for that setup: it shows which
-account has quota left, starts each session on the least-loaded account (or
-the one you name), and lets a conversation move between accounts — so a rate
-limit on one subscription stops nothing. It does the same for Codex CLI
+account has quota left, balances sessions across accounts, and lets a
+conversation move between them if one hits a limit. It does the same for Codex CLI
 subscriptions and shows quota for Google's Antigravity CLI.
 
 ```
@@ -62,22 +61,23 @@ its single sign-in. See `headroom models --help` for the states.
 
 ### 2. Spread sessions across accounts
 
-Each subscription has its own 5-hour window. A bare `headroom launch` starts
-`claude` on the least-loaded account; `headroom launch --account <email>`
-starts one session on the account named. Anything after `--` goes to
-`claude`. Every launch says which account it took before `claude` starts:
+A bare `headroom launch` picks an account for `claude`.
+Use `headroom launch --account <email>` for one session on a specific account.
+Anything after `--` goes to `claude`. Each launch announces its choice.
 
 ```
 headroom launch: alice@example.com · auto · 5h 1% · week 3%, resets in 4.2d · load 0 (next: bob@example.com)
 ```
 
-Load is five-hour usage plus the sessions busy on that account and the
-launches just made there; an account near any limit is set aside, and among
-equally loaded accounts the weekly room that would lapse first is spent
-first. Launches started together land on different accounts. A session on
-Fable — `headroom launch -- --model fable` — never starts on an account at 90%
-or more of its Fable week, named or not; with none left, nothing starts and the
-error says when Fable renews.
+Headroom counts five-hour usage, busy sessions and recent launches. A new
+Claude Code session gives one step of preference to weekly quota that expires
+within a day. Look for `weekly reset soon (−1 load)` on the launch line.
+An idle account can get this preference even at 84% weekly usage.
+[Automatic placement](docs/REFERENCE.md#automatic-placement) explains the cutoffs.
+
+A Fable session (`headroom launch -- --model fable`) never starts on an
+account at 90% or more of its Fable week, even when you name the account.
+With none left, nothing starts and the error says when Fable renews.
 `headroom launch --dry-run` shows the whole table without starting anything,
 and each launch leaves one line in `~/.claude-accounts/launches.jsonl` for
 reading later with `jq`.

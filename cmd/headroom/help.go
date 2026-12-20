@@ -6,8 +6,8 @@ import "github.com/qiushiyan/clikit"
 // several pages return from one value.
 
 const rootHelp = `Bare, headroom is the board (see headroom board --help): it shows every account and
-records nothing. A bare headroom launch takes the least-loaded account; headroom launch
---account <name> starts one session on the account named.
+records nothing. A bare headroom launch balances load across accounts. Use headroom
+launch --account <name> for one session on the account named.
 
 An account is a config dir: Claude Code's primary is ~/.claude and the others are
 ~/.claude-accounts/<email>; Codex's are ~/.codex and ~/.codex-accounts/<email>. Commands
@@ -84,8 +84,14 @@ CODEX_HOME and its credential variables) is stripped, never obeyed. The process 
 replaced, so the vendor's exit status is the command's.
 
 How the account is decided:
-  bare          the least-loaded account
+  bare          balance load across accounts
   --account N   that account, for this one launch
+
+For a new Claude Code session, "weekly reset soon (−1 load)" gives an account one
+step of preference when fresh figures show its shared week and any model weeks
+reset within 24 hours. The load shown stays unchanged. At 80–84% weekly usage,
+only an account with no busy sessions or recent launches gets this preference.
+The five-hour cutoff stays at 80%.
 
 Every launch says on stderr where it went and why before the vendor starts, as one line:
   headroom launch: a@x.com · auto · 5h 12% · week 33%, resets in 2.1d · load 2 (next: b@x.com)
@@ -106,7 +112,7 @@ Codex's sessions are shared across its accounts: headroom launch --vendor codex 
 
 var launchExamples = clikit.Section{
 	Title: "Examples",
-	Body: `  headroom launch                                   the least-loaded account
+	Body: `  headroom launch                                   balance load automatically
   headroom launch --account a@x.com -- --resume 1f2e…   continue a session on a@x.com
   headroom launch --dry-run                         what a bare launch would choose, and why
   headroom launch -- --model fable                  an account with Fable room, or a refusal

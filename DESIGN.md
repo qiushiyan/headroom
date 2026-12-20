@@ -1072,44 +1072,34 @@ choice, and it lasts one launch.
   started; no request is proxied and no running session is moved. The promise
   is that new sessions spread. A session can still exhaust the account it was
   placed on.
-- **Each limit does one job.** `internal/placement` is one pure function. The
-  session window — the vendor's shortest limit, five hours for Claude Code —
-  ranks accounts as *load*: its usage in steps of ten points, plus one step
-  per busy session and one per launch of the last fifteen minutes — on that
-  subscription, a headless caller's included. Any limit
-  at 80% or above sets an account aside while another has room. Weekly room
-  breaks ties, then the least recently placed account. The first draft of
-  this rule folded both windows into one figure ("the most room on the
-  tightest limit"), and with session usage near zero the weekly figure
-  absorbed every increment a launch added: four launches in a row went to one
-  account. Counting usage in steps, and busy sessions in the same unit, keeps
-  a one-point difference from outranking forty points of weekly room, and an
-  account at 9% with five busy sessions from beating one at 11% with none.
-  The constants are policy, not measurement. The vendor may leave the session
-  window out of a response, which still parses: such an account is ranked on
-  its busy sessions and recent launches alone, weekly room then decides most
-  launches, and `check` counts the fresh responses that carry the window so
-  that its absence is seen.
-- **Weekly room matters as much as the five-hour window.** Over thirty days of
-  transcripts on the author's machine, messages about the model-scoped weekly
-  limit appeared on four days and messages about the five-hour limit on one.
-  That counts messages, not lost work, and it is enough to say the weekly
-  limit is not the rare case. So a weekly limit can take an account out of
-  the running, and decides every tie — but it never hides a five-hour
-  difference between two others.
-- **Weekly room is spent in the order it lapses.** What is unspent at a
-  reset is gone, so a tie goes to the most room per second its window has
-  left: room that ends tomorrow before room that lasts the week. Lowest
-  percent first evens out current usage and holds expiring room back behind
-  room with days to run; ranking by the reset first piles sessions onto one
-  account, so the reset orders ties and nothing else. An account is judged
-  by its tightest weekly row, the least room per second: judging its highest
-  percent first lets one more point spent on a row about to reset make the
-  account more attractive. Launches started together still spread, each one
-  load on its account, while one session at a time returns to the room that
-  lapses first once the last launch stops counting — the preference, not a
-  pile-up. The gain shows only where weekly demand nears what is left; with
-  room to spare, which account takes a tie changes nothing.
+- **Every launch adds one step of load.** The session window contributes
+  one step per ten points of usage, each busy session and each launch of
+  the last fifteen minutes one more, headless work included. When the
+  vendor omits the session window, busy sessions and recent launches still
+  count. Folding weekly usage into this sum would let a large difference
+  in weekly room absorb several new launches in a row.
+- **Use expiring room without concentrating a burst.** For a new Claude
+  Code session a fresh shared week and all reported model weeks ending
+  within a day earn one step of preference together. A reset replenishing
+  just one of them leaves the others exposed. Projected resets and stale
+  figures cannot establish how much is left. The credit affects ranking
+  alone so a launch still raises the load the board shows.
+  At 80–84% weekly usage, only an account without busy sessions or recent
+  launches stays in contention. The first placement closes that opening
+  under the lock. In the 20 December 2026 example the idle condition
+  spread the first four launches across four accounts. Without it the
+  first five went to one account. One step lets the account resetting
+  tomorrow tie a quieter one with days to run. Two steps would give it
+  consecutive launches. Both Opus and Fable follow the same rule.
+  Five-hour limits, headless placements, Codex and launches with an owner
+  keep the ordinary 80% cutoff. If every eligible account is near a limit,
+  an ordinary launch still takes the one whose highest figure is lowest.
+- **The tightest weekly row breaks ties.** Among accounts at the same
+  adjusted load, prefer the most room below the applicable cutoff per
+  second left, then the least recently placed. Judge each account by the
+  smallest such rate across its weekly rows. Picking its highest percent
+  first can make spending another point on a row about to reset switch
+  the deciding row and make the account more attractive.
 - **A figure counts only for the window it describes.** An observation older
   than fifteen minutes is stale and its rows are lower bounds; a row whose
   reset has passed counts as zero, because that window has ended. The board
@@ -1244,7 +1234,8 @@ choice, and it lasts one launch.
   `window ended`, a percent that does not parse as `?%`: the rule counts
   each of those differently from a measured figure, and the line must not
   print them as one. The weekly figure carries the time it has left
-  (`week 7%, resets in 1.9d`), since that decides ties, and a launch a
+  (`week 7%, resets in 1.9d`). A launch shows any preference for that
+  reset beside the unadjusted load, and a launch a
   model's own limit admitted adds that figure (`Fable (7d) 41%`, or `no Fable
   figure`), named or not; the dry-run table
   prints a renewal projected from a schedule as `≈6.5d`, never as the
@@ -1296,9 +1287,9 @@ launch and per headless placement: when, the vendor, how the account was
 decided (`auto`, `named`, `headless`) and the rule's word for its choice,
 the account, the working directory, the session the launch named, the pid
 and any bookkeeping that failed. A choice the rule made also carries what it
-rested on, derived from the decision: `age_s`, the age of the chosen
-account's figures; `tied`, the accounts at its load, so past one the
-tie-break decided; `excluded`, the accounts it could not consider. A launch
+rested on. It gives the age of the figures, the reset credit when applied,
+how many accounts tied at the adjusted load and how many were
+excluded. Before v6, ties counted the unadjusted load. A launch
 a model's own limit admitted carries `model`, and the chosen account's
 `model_pct` and `model_basis` when it had a figure. It explains and no code reads it — a person
 reads it with `jq` — so it is appended with `O_APPEND` and never rewritten,
