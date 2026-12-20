@@ -17,7 +17,7 @@ holds across commands:
 - **Which vendor.** Commands that act on one account — `launch`,
   `accounts add`, `accounts remove`, `accounts reserve` — act on Claude Code
   unless `--vendor codex` says otherwise, so an invocation without it means
-  what it always meant. Commands that report — the board, `limits`,
+  what it always meant. Commands that report — the board, `models`, `limits`,
   `refresh` — cover every vendor on the machine unless `--vendor` names one.
   `login` and `headless` are Claude Code only. Antigravity (`--vendor agy`)
   is reported and never acted on: `launch` does not take it, and `accounts
@@ -44,6 +44,14 @@ holds across commands:
   account. `--json` prints one document after a refresh round for each
   included vendor. `headroom limits` prints that document from disk alone,
   for a script or a status line.
+- **Model previews.** `headroom models` shares one board round across the
+  models. The state and figures describe the next choice in this directory.
+  `room` counts eligible accounts with fresh, comfortable readings divided
+  by all discovered accounts. The next choice can still be `unknown` because
+  placement tries an idle account whose figures have aged out. Each pair
+  gives percent used and time to reset. A dash means no reset was reported.
+  Use `headroom launch --dry-run -- --model fable` to inspect a Claude choice
+  or `headroom launch --vendor codex --dry-run` for Codex.
 - **Retired verbs** — `sessions`, `resume`, `resolve`, `launches`,
   `accounts ledger` — and the flags `launch --auto` and `--last` are unknown
   words: headroom refuses them before reading any configuration, on stderr,
@@ -90,7 +98,7 @@ status (`vendor_failed`) and sends you to `agy`, never to a login.
 A machine can ask about an account only while a session there keeps its
 token live, so on a machine that does not use an account its figures age.
 With the same accounts on several machines, `HEADROOM_PEERS` on each names
-the others as ssh reaches them: the board, `--json` and `refresh` then also
+the others as ssh reaches them: the board, `models`, `--json` and `refresh` then also
 pull each one's own newest Claude Code and Codex readings over ssh (it runs
 the hidden `headroom readings` there, read from disk alone), and every
 surface — placement included — uses the newest reading of each account,
