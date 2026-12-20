@@ -22,9 +22,10 @@ type loggedLaunch struct {
 	PID     int    `json:"pid"`
 	Problem string `json:"problem"`
 
-	AgeS     *int64 `json:"age_s"`
-	Tied     int    `json:"tied"`
-	Excluded int    `json:"excluded"`
+	ResetCredit int    `json:"reset_credit"`
+	AgeS        *int64 `json:"age_s"`
+	Tied        int    `json:"tied"`
+	Excluded    int    `json:"excluded"`
 
 	Model      string `json:"model"`
 	ModelPct   *int   `json:"model_pct"`

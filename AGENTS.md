@@ -1,10 +1,10 @@
 # Working on headroom
 
-headroom answers which of this machine's Claude Code and Codex accounts has
-quota left and launches the vendor on the answer — a new session on the
-least-loaded account, a resumed one on the account that last drove it. It
-also shows the quota of the machine's one Antigravity sign-in, which it never
-launches. A person reaches it through the board and shell launchers, agents
+headroom shows which Claude Code and Codex accounts have quota left.
+New sessions balance load and expiring quota. Resumed Claude sessions
+follow their last account while it has room. headroom also shows quota
+for the machine's one Antigravity sign-in, which it never launches.
+A person reaches it through the board and shell launchers, agents
 through the skills in `skills/`, and other programs through the contracts
 below. `DESIGN.md` owns the design: the mental model, the reverse-engineered
 vendor contracts and, in § The code, which package owns what. Read it before

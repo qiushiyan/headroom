@@ -36,9 +36,8 @@ named failure.
 
 Done when the new row shows a plan and bars with no red `(dir says …!)` —
 that warning means the dir was logged in as the wrong account; `headroom
-login <email>` again. Repeat per subscription. Bare launches choose the
-least-loaded account; an account not yet logged in is left out of that
-choice until it is. An account bought
+login <email>` again. Repeat per subscription. Bare launches leave an account out until it is
+logged in. An account bought
 for one job is kept to it by `headroom accounts reserve <email> <dir>...`. The primary needs nothing; its board name is
 its login's local part (`alice`), or `export HEADROOM_PRIMARY_NAME=<name>`.
 Board order after the primary: `~/.claude-accounts/.order`, one email per
@@ -174,7 +173,7 @@ the routing. A wrapper passes names and flags and nothing else:
 `CLAUDE_CONFIG_DIR` and every check stay in `headroom launch`,
 re-resolved from PATH at each keystroke, while a shell function is frozen
 at shell init. Codex gets the same pair over `headroom launch --vendor
-codex` and `HEADROOM_CODEX_LAUNCHER_FORMAT`. The starter set (`x` for the least-loaded account, `xa <account>`
+codex` and `HEADROOM_CODEX_LAUNCHER_FORMAT`. The starter set (`x` for automatic placement, `xa <account>`
 for one session there, `xacc` for the board passed `--compact`, one row per
 account) and `HEADROOM_LAUNCHER_FORMAT`, which makes the board
 advertise those names, are in the repo's docs/REFERENCE.md § Shell integration

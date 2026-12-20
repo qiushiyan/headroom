@@ -14,9 +14,8 @@ import (
 // state.json: where each went and why. It explains and no code reads it — a
 // person reads it with jq — so it is appended and never rewritten, takes no
 // lock, and a line that cannot be written is a note on the launch, never a
-// refusal. Lines from older builds carry more fields and v 2, a v 3 line
-// lacks what the choice rested on, and one before v 5 lacks the model fields;
-// a reader keys on the fields down to Problem, which every version has.
+// refusal. Every version carries the fields down to Problem. Version 4
+// added what the choice rested on, v5 the model and v6 the reset credit.
 type logLine struct {
 	V       int    `json:"v"`
 	At      string `json:"at"` // RFC3339 UTC
@@ -29,15 +28,12 @@ type logLine struct {
 	PID     int    `json:"pid,omitempty"` // the launching process, which the exec keeps; 0 for a headless placement
 	Problem string `json:"problem,omitempty"`
 
-	// What a choice the rule made rested on, as three numbers a person can add
-	// up over weeks: how old the chosen account's figures were, how many
-	// accounts shared its load (past one, the tie-break decided and not the
-	// load), and how many the rule could not consider at all. They are derived
-	// from the decision and are not its inputs: the candidates stay out of the
-	// log. Absent on a named launch, where the rule chose nothing.
-	AgeS     *int64 `json:"age_s,omitempty"`    // seconds since the chosen account was observed; absent when never
-	Tied     int    `json:"tied,omitempty"`     // accounts with room at the chosen one's load, itself included
-	Excluded int    `json:"excluded,omitempty"` // accounts the choice had to leave out
+	// What an automatic choice rested on. Ties use the same comparison
+	// as placement, so a credit can make two different loads tie.
+	ResetCredit int    `json:"reset_credit,omitempty"` // load steps credited to the chosen account
+	AgeS        *int64 `json:"age_s,omitempty"`        // seconds since the chosen account was observed; absent when never
+	Tied        int    `json:"tied,omitempty"`         // accounts with room at the chosen one's ranked load, itself included
+	Excluded    int    `json:"excluded,omitempty"`     // accounts the choice had to leave out
 
 	// The model whose own limit admitted the launch, and the chosen account's
 	// figure on that limit with what it rests on — named launches included,
@@ -49,12 +45,13 @@ type logLine struct {
 	ModelBasis string `json:"model_basis,omitempty"` // observed, stale (a lower bound), ended or bad
 }
 
-// rested fills the three numbers from the decision the store returned.
+// rested fills the numbers from the decision the store returned.
 func (l *logLine) rested(d placement.Decision, now time.Time) {
 	chosen, ok := d.Find(d.Chosen)
 	if !ok {
 		return
 	}
+	l.ResetCredit = chosen.ResetCredit
 	if chosen.ObservedAt > 0 {
 		age := now.Unix() - chosen.ObservedAt
 		l.AgeS = &age
@@ -63,7 +60,7 @@ func (l *logLine) rested(d placement.Decision, now time.Time) {
 		switch {
 		case c.Excluded != "":
 			l.Excluded++
-		case !c.NearLimit && c.Load == chosen.Load:
+		case !c.NearLimit && c.RankedLoad() == chosen.RankedLoad():
 			l.Tied++
 		}
 	}
@@ -83,7 +80,7 @@ func (l *logLine) model(d placement.Decision) {
 	}
 }
 
-const logVersion = 5
+const logVersion = 6
 
 // logPath is the log of one vendor's accounts root.
 func logPath(accountsRoot string) string { return filepath.Join(accountsRoot, "launches.jsonl") }

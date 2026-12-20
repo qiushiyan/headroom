@@ -266,3 +266,31 @@ func TestALaunchPlacesOnAnotherMachinesNewerReading(t *testing.T) {
 		t.Errorf("a home naming no peer placed on a pulled reading:\n%s", dry.stdout)
 	}
 }
+
+func TestWeeklyResetPreferenceAcrossLaunchSurfaces(t *testing.T) {
+	f := boardFixture(t, "later@x.com")
+	f.observeFable("qiushi", 84, 59, time.Hour)
+	f.observeFable("later@x.com", 20, 10, 72*time.Hour)
+	if got := f.models(); strings.Count(got, "low room=1/2 7d=84%/1.0h") != 2 {
+		t.Fatalf("both models should preview the expiring account with low shared quota: %s", got)
+	}
+	marks := placementView(accounts.Discover(f.cfg), f.st, time.Now(), f.edges)
+	if !marks["qiushi"].Next || marks["qiushi"].Load.Value != 0 {
+		t.Fatalf("board should mark the idle account at load zero: %+v", marks)
+	}
+	const note = "weekly reset soon (−1 load)"
+	dry := f.launch("--dry-run", "--", "--model", "opus")
+	if !strings.Contains(dryNote(dry.stdout, "qiushi"), note) || !strings.Contains(dry.stdout, "would start claude on qiushi") {
+		t.Fatal(dry.stdout)
+	}
+	first := f.launch("--", "--model", "fable")
+	if first.code != 0 || first.account(f.cfg) != "qiushi" || !strings.Contains(first.stderr, "load 0 · "+note) {
+		t.Fatal(first)
+	}
+	if recs := f.log(); len(recs) != 1 || recs[0].ResetCredit != 1 || recs[0].Tied != 1 {
+		t.Fatalf("expected credit and no tie at the adjusted load: %+v", recs)
+	}
+	if second := f.launch("--", "--model", "opus"); second.code != 0 || second.account(f.cfg) != "later@x.com" || strings.Contains(second.stderr, note) {
+		t.Fatal(second)
+	}
+}
