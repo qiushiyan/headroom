@@ -562,7 +562,7 @@ the same second B and C succeed — and refills in roughly a minute. There is no
 the budget, so probing to discover recovery can prevent it. Backoff therefore
 means *no traffic*, never a faster loop.
 
-headroom's own surfaces are the main consumer: the board, `--json` and `check`
+headroom's own surfaces are the main consumer: the board, `models`, `--json` and `check`
 each ask about every account, and they fan out in parallel, so without
 coordination the whole fleet would go dark together rather than one account at
 a time. Every process is short-lived and there is no daemon, so coordination
@@ -738,7 +738,7 @@ probe, no Keychain read, no claim, no request: it is not a second door onto
 the endpoint because it never touches the door at all, and it answers in
 about 10ms. Nor a process sample: its accounts carry `load: null`, since
 liveness costs a `ps` per session and busy is a fact about now. Refreshing
-what it reads stays the fetching surfaces' job — the board, `--json`,
+what it reads stays the fetching surfaces' job — the board, `models`, `--json`,
 `check` — all behind the one claim.
 
 Two honesty rules keep the skipped work visible. Health reports `unprobed`,
@@ -817,7 +817,7 @@ measurements and its review is `docs/specs/peer-readings.md`.
   recording `security`, `claude` and `ssh`). The document is versioned, and
   a reader refuses another schema, another vendor or a missing list by name:
   machines run builds installed at different times.
-- **Pull, not push.** The rounds that already fetch — the board, `--json`,
+- **Pull, not push.** The rounds that already fetch — the board, `models`, `--json`,
   `refresh` — pull beside their requests; `limits` and launches read the
   last pull from disk. Pulling keeps every file a machine writes its own,
   written by its own activity, and a laptop that wakes catches up at its next
@@ -1206,6 +1206,13 @@ choice, and it lasts one launch.
   gives every row its load on the board and in `--json` (schema 8): busy
   sessions, a headless caller's running sessions among them, and recent
   launches.
+- **Model previews are independent.** `headroom models` asks the placement
+  rule once per model from the same board facts. Showing the account with
+  the most quota would hide what the next launch will spend. The preview
+  reports only the limits that apply to that model, even when another
+  limit affected the ranking. A missing Fable week leaves its room unknown
+  even though a launch may try it. A separate Astra block on the selected
+  account applies only to Astra and leaves general Codex routing alone.
 - **Choosing and recording are one store operation.** `state.Place` reads the
   recent launches, calls the rule and records the result inside one locked
   section, which is `Claim`'s shape applied to launches: two launches started
@@ -1338,7 +1345,7 @@ protects.
 
 Every scope always resolves; presence (`~/.codex` or the Codex accounts root
 exists, agy's own `~/.gemini/antigravity-cli` exists) only decides whether
-the board, `--json` and `check` include the vendor unasked. A command naming an absent vendor fails with that reason, except
+the board, `models`, `--json` and `check` include the vendor unasked. A command naming an absent vendor fails with that reason, except
 `accounts add`, which is how the first Codex directory comes to exist. Claude
 Code is always present.
 
@@ -1464,7 +1471,7 @@ here.
 ## A third vendor: Antigravity
 
 Google's Antigravity CLI, `agy`, is observed and never launched. The board,
-`limits`, `accounts --compact`, `--json`, `refresh` and `check` cover it
+`models`, `limits`, `accounts --compact`, `--json`, `refresh` and `check` cover it
 wherever agy has run; `launch`, `login` and `headless` do not take it,
 `accounts add`, `remove` and `reserve` refuse it (`accounts.ErrOneSignIn`),
 and its section carries no next-launch mark. The owner runs one Antigravity

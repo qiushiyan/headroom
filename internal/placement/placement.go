@@ -480,6 +480,12 @@ func limitedModel(cands []Candidate, asked []string) string {
 	return ""
 }
 
+// SameModel matches a requested family to a vendor's scoped limit.
+func SameModel(request, model string) bool {
+	f := family(request)
+	return f != "" && f == family(model)
+}
+
 // family is a model's name reduced to the word that names its family, so a
 // launch's alias meets the vendor's name for the row: "fable", "Fable",
 // "claude-fable-5-2", "fable[1m]" and "Claude Fable 5" are all "fable". A
@@ -756,7 +762,7 @@ func count(c Candidate, ledger Ledger, order int, now time.Time, model string) C
 		} else if w := week(l, cl.Counted, cl.Basis, nowS); out.Week.Basis == "" || w.pressing(out.Week) < 0 {
 			out.Week = w
 		}
-		if model != "" && l.Model != "" && family(l.Model) == family(model) &&
+		if model != "" && l.Model != "" && SameModel(model, l.Model) &&
 			(out.ModelRow == nil || cl.Counted > out.ModelRow.Counted) {
 			out.ModelRow = &out.Limits[len(out.Limits)-1]
 		}

@@ -9,13 +9,13 @@ records nothing. A bare headroom launch takes the least-loaded account; headroom
 
 An account is a config dir: Claude Code's primary is ~/.claude and the others are
 ~/.claude-accounts/<email>; Codex's are ~/.codex and ~/.codex-accounts/<email>. Commands
-that report — the board, limits, refresh — cover every vendor on this machine
+that report — the board, models, limits, refresh — cover every vendor on this machine
 unless --vendor names one. Commands that act on one account — launch, accounts add and
 remove — act on Claude Code unless --vendor says codex. login and headless are
 Claude Code only.
 
 Antigravity (--vendor agy) is observed, never launched: its one account is the machine's
-agy sign-in, read by running agy -p /usage. The board, limits, refresh and check cover it;
+agy sign-in, read by running agy -p /usage. The board, models, limits, refresh and check cover it;
 launch, login, headless and account changes do not.
 
 Flags:
@@ -42,6 +42,8 @@ Commands:
   accounts reserve [<account>] [<dirs> ...]
                                  Keep an account for certain repositories, and list what is kept.
   launch [<args> ...]            Run claude, or codex, on the account headroom decides.
+  models                         Compare quota for new Opus, Fable and Astra sessions and
+                                 Antigravity model groups.
   limits                         Print what is known about every account's limits, read from disk
                                  alone.
   login renew [<account> ...]    Renew the logins that end soon, or the named ones, one after

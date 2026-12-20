@@ -16,6 +16,11 @@ shell's `x-<name>`) — quote that spelling.
 
 ## Read
 
+- **Compare models** — run `headroom models` in the target repository.
+  Read the next choice's state and percent used / time to reset. `room`
+  counts eligible accounts with fresh readings below 80% over all discovered.
+  Opus and Fable share accounts, so their counts overlap. A launch chooses
+  again. Antigravity groups report usage only.
 - **Quota** — `headroom` lists Claude Code, Codex and Antigravity in order.
   Off a terminal it prints one frame. For Claude Code and Codex, `← next`
   marks each vendor's next account (`→` in `headroom accounts --compact`,
@@ -143,7 +148,7 @@ shell's `x-<name>`) — quote that spelling.
 `~/.codex` is the Codex primary, `~/.codex-accounts/<email>` each extra.
 Everything above applies with `--vendor codex` on `launch` and
 `accounts add`, except the Fable session, which is Claude Code's alone; the
-board, `headroom --json` and `headroom limits`
+board, `headroom models`, `headroom --json` and `headroom limits`
 already show every vendor (`--vendor codex` for one), and every JSON account
 carries `"vendor"`.
 

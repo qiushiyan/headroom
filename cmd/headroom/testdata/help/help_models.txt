@@ -1,0 +1,33 @@
+Usage: headroom models [flags]
+
+Compare quota for new Opus, Fable and Astra sessions and Antigravity model groups.
+
+Run in the target repository before choosing a model. One board refresh serves all
+models. Each line shows the next automatic choice's state, accounts with room over
+accounts discovered, and percent used / time to reset for each applicable limit.
+Opus and Fable share Claude accounts. Astra includes Codex's main limits and any
+astra_model meter. agy groups show observed quota only.
+
+ready means fresh figures below 80%. low means at least one limit is at 80% or
+more. unknown means the figures are incomplete or stale. blocked means automatic
+placement refused or the selected meter is blocked. A missing Fable reading is
+unknown even when launch would try it. Only ready accounts count toward room.
+
+A launch decides again and may take a different account. No session starts and
+no placement is recorded.
+
+Flags:
+      --vendor=VENDOR    Only this vendor's accounts; every vendor on this machine when absent (one
+                         of: claude, codex, agy).
+
+Inherited flags:
+  -h, --help             Show context-sensitive help.
+      --version          Print the build this binary is — its commit and the commit's time — and
+                         exit.
+
+Exit codes:
+  0    success
+  1    failed
+  2    invalid arguments, nothing was run; for check, an assertion it could not test (INCONCLUSIVE)
+  3    headless place refused: every account it could take is near a limit or excluded; login start,
+       finish or cancel refused, nothing spent or sent: the document's reason says why

@@ -44,6 +44,22 @@ The Antigravity section shows the limits for Gemini and the separate
 limits shared by Claude and GPT. headroom reads the machine's one sign-in
 through `agy -p /usage`. It never touches agy's login or starts a session.
 
+**Choosing a model for a new session?** Run `headroom models` from the
+target repository. One refresh compares the choices side by side.
+
+```text
+opus ready room=4/7 7d=18%/4.7d
+fable low room=0/7 7d=18%/4.7d  fable-7d=87%/1.2d
+astra ready room=2/2 weekly=5%/6.7d
+agy/gemini ready weekly=3%/13.1h  5h=0%/4.6h
+agy/claude-and-gpt ready weekly=0%/—  5h=0%/—
+```
+
+Here four Claude accounts have room for Opus. The next Fable choice
+has used 87% of its own week and resets in 1.2 days. Both models draw
+from the same Claude accounts. Antigravity shows each group's quota on
+its single sign-in. See `headroom models --help` for the states.
+
 ### 2. Spread sessions across accounts
 
 Each subscription has its own 5-hour window. A bare `headroom launch` starts

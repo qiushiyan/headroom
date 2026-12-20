@@ -77,3 +77,12 @@ func (m *Marks) At(now time.Time) map[string]accountstate.Mark {
 	}
 	return out
 }
+
+// ForModel previews an automatic new session from the same facts as At.
+// A damaged reservation prevents every automatic choice.
+func (m *Marks) ForModel(model string, now time.Time) placement.Decision {
+	if m == nil || m.refused {
+		return placement.Decision{}
+	}
+	return placement.Choose(m.cands, m.ledger, placement.Intent{Models: []string{model}}, now)
+}
