@@ -16,6 +16,7 @@ type CLI struct {
 	Board    BoardCmd    `cmd:"" default:"withargs" help:"The account board: every account's limits, live; also headroom accounts."`
 	Accounts AccountsCmd `cmd:"" help:"The account board, and adding, removing and sharing accounts."`
 	Launch   LaunchCmd   `cmd:"" help:"Run claude, or codex, on the account headroom decides."`
+	Models   ModelsCmd   `cmd:"" help:"Compare quota for new Opus, Fable and Astra sessions and Antigravity model groups."`
 	Limits   LimitsCmd   `cmd:"" help:"Print what is known about every account's limits, read from disk alone."`
 	Login    LoginCmd    `cmd:"" help:"Renew the Claude Code logins that end soon."`
 	Headless HeadlessCmd `cmd:"" help:"Place sessions a headless runner starts itself, on per-account tokens."`

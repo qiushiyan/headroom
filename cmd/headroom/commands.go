@@ -50,6 +50,32 @@ func (c *BoardCmd) Run(ctx *kong.Context, in io.Reader, term app.Terminal, cfg c
 	return c.run(ctx, in, term, h, scopes)
 }
 
+type ModelsCmd struct{ vendorFilter }
+
+func (ModelsCmd) Help() string {
+	return `Run in the target repository before choosing a model. One board refresh serves all
+models. Each line shows the next automatic choice's state, accounts with room over
+accounts discovered, and percent used / time to reset for each applicable limit.
+Opus and Fable share Claude accounts. Astra includes Codex's main limits and any
+astra_model meter. agy groups show observed quota only.
+
+ready means fresh figures below 80%. low means at least one limit is at 80% or
+more. unknown means the figures are incomplete or stale. blocked means automatic
+placement refused or the selected meter is blocked. A missing Fable reading is
+unknown even when launch would try it. Only ready accounts count toward room.
+
+A launch decides again and may take a different account. No session starts and
+no placement is recorded.`
+}
+
+func (c *ModelsCmd) Run(ctx *kong.Context, cfg config.Config, h host) error {
+	scopes, err := c.scopes(cfg)
+	if err != nil {
+		return err
+	}
+	return app.Models(ctx.Stdout, scopes, app.BoardDeps{Round: h.round(true), Place: h.place})
+}
+
 type AccountsCmd struct {
 	Vendor *config.Vendor `enum:"claude,codex,agy" help:"The vendor whose accounts these are: the board shows only its; add and remove act on it, Claude Code when absent."`
 

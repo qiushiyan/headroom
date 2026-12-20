@@ -105,6 +105,7 @@ func parseCodex(body []byte) (Reading, error) {
 			}
 			r.Rows = append(r.Rows, codexWindows(limit, CodexGroupAdditional, feature, name)...)
 			if featureBlocked(limit) {
+				r.Allowance.BlockedMeters = append(r.Allowance.BlockedMeters, feature)
 				r.Allowance.BlockedFeatures = append(r.Allowance.BlockedFeatures, name)
 			}
 		}

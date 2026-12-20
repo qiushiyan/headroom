@@ -13,6 +13,7 @@ import (
 
 	"github.com/qiushiyan/headroom/internal/accountstate"
 	"github.com/qiushiyan/headroom/internal/config"
+	"github.com/qiushiyan/headroom/internal/launchop"
 	"github.com/qiushiyan/headroom/internal/round"
 	"github.com/qiushiyan/headroom/internal/state"
 )
@@ -245,18 +246,26 @@ func accountEmail(d accountstate.Account) string {
 // fetches it permits, then the marks — the rounds side by side: each owns its
 // own rows and channel, so the two vendors' results never meet.
 func fetchBoards(scopes []config.Scope, deps BoardDeps) []round.View {
+	boards, _ := fetchMarked(scopes, deps)
+	return boards
+}
+
+// Keep the placement inputs beside each view so model previews share the
+// board's observations, session load, reservations and launch history.
+func fetchMarked(scopes []config.Scope, deps BoardDeps) ([]round.View, []*launchop.Marks) {
+	marks := make([]*launchop.Marks, len(scopes))
 	boards := make([]round.View, len(scopes))
 	var wg sync.WaitGroup
 	for i, scope := range scopes {
 		wg.Go(func() {
 			r := round.Prepare(context.Background(), scope, state.Open(scope), time.Now(), deps.Round)
 			r.Complete(context.Background())
-			markBoard(r, time.Now(), deps.Place)
+			marks[i] = markBoard(r, time.Now(), deps.Place)
 			boards[i] = r.View()
 		})
 	}
 	wg.Wait()
-	return boards
+	return boards, marks
 }
 
 // BoardJSON is the board as a versioned document: one full round per vendor

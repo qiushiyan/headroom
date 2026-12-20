@@ -42,7 +42,8 @@ func (s AllowanceState) Name() string {
 // caption and never change State.
 type Allowance struct {
 	State           AllowanceState
-	Reason          string // the vendor's words for the block: its reason string, else the field that said so
+	Reason          string   // the vendor's words for the block: its reason string, else the field that said so
+	BlockedMeters   []string // Codex metered_feature identifiers, independent of display names
 	BlockedFeatures []string
 }
 
