@@ -86,8 +86,8 @@ func TestTheBoardMarksWhatALaunchWouldTake(t *testing.T) {
 func TestAnOpenBoardMarksAtEachFrame(t *testing.T) {
 	f := boardFixture(t, "a@x.com", "b@x.com")
 	f.observe("qiushi", 30, 0, time.Minute)
-	f.observeWeek("a@x.com", 0, 70, time.Hour, time.Minute)
-	f.observeWeek("b@x.com", 0, 0, 7*time.Hour, time.Minute)
+	f.observeWeek("a@x.com", 0, 75, time.Hour, time.Minute)
+	f.observeWeek("b@x.com", 0, 5, 7*time.Hour, time.Minute)
 
 	sec := newSection(f.cfg, f.boardDeps())
 	var out strings.Builder

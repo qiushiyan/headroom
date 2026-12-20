@@ -3,13 +3,13 @@
 // the rule can be tested by table and replaced without touching what gathers
 // its inputs or what records its answer.
 //
-// The rule gives each limit one job. The session window (the vendor's shortest
-// limit, five hours for Claude Code) ranks accounts, as load: its usage in
+// The session window (five hours for Claude Code) ranks accounts by load in
 // steps of ten points, plus one step for each busy session and each launch too
 // recent to show in the figures. Any limit at or above the near-limit
-// threshold sets an account aside. Weekly room breaks ties, measured against
-// the time its window has left: room that ends tomorrow goes before room that
-// lasts the week. A rule that folds both windows into one figure lets the
+// threshold sets an account aside. A fresh fixed week about to end earns
+// one step of preference for a new launch and lets an idle account spend
+// a little more. Weekly room breaks ties, measured against the time left
+// in the window. Folding both windows into one figure lets the
 // larger weekly number absorb every new launch, and launches then pile onto
 // one account — the failure this exists to end.
 //
@@ -49,8 +49,15 @@ const (
 	// busy session, or one pending placement.
 	StepPoints = 10
 
-	// NearLimitPercent sets an account aside while another has room.
+	// NearLimitPercent sets an account aside while another has room, except
+	// for the last part of a fixed week on an idle account.
 	NearLimitPercent = 80
+
+	// A new launch can spend room that would otherwise lapse. One step
+	// lets an account tie another with one fewer pending launch.
+	resetHorizon        = 24 * time.Hour
+	resetCredit         = 1
+	expiringWeekPercent = 85
 
 	// StaleAfter is the age past which an observation's rows are lower bounds.
 	StaleAfter = 15 * time.Minute
@@ -294,9 +301,10 @@ type Counted struct {
 	Stale        bool
 	Limits       []CountedLimit
 
-	Busy    int
-	Pending int
-	Load    int
+	Busy        int
+	Pending     int
+	Load        int
+	ResetCredit int // steps of preference in the ranking only, never subtracted from reported load
 
 	// Week is the weekly figure that breaks ties. Highest is the highest
 	// counted figure over all rows, with HighestLabel and HighestReset naming
@@ -324,6 +332,10 @@ type Counted struct {
 	order        int
 }
 
+// RankedLoad keeps the reset preference separate from measured load.
+// An idle account with credit ranks ahead of one without it.
+func (c Counted) RankedLoad() int { return c.Load - c.ResetCredit }
+
 // Week is the weekly row that bounds how fast an account can be driven: of
 // the rows that are not the session window, the one with the least room per
 // second left — room being what remains below the near-limit threshold. Each
@@ -338,7 +350,7 @@ type Week struct {
 	Basis   Basis // "" when the account has no weekly row
 	ResetAt int64 // the row's reset as the vendor gave it; 0 = none
 
-	Room      int   // NearLimitPercent minus Counted, never below zero
+	Room      int   // weekly cutoff minus Counted, never below zero
 	Left      int64 // seconds counted until the window ends; at least one
 	LeftBasis TimeBasis
 }
@@ -357,9 +369,9 @@ func (a Week) pressing(b Week) int {
 // has passed names the next one when the window keeps a schedule: an idle
 // account's figures can be days old, and counting its renewed window as a
 // whole week from now would rank it behind room that in fact lasts longer.
-func week(l Limit, counted int, basis Basis, nowS int64) Week {
+func week(l Limit, counted int, basis Basis, nowS int64, cutoff int) Week {
 	w := Week{Kind: l.Kind, Label: l.Label, Counted: counted, Basis: basis, ResetAt: l.ResetAt,
-		Room: min(max(NearLimitPercent-counted, 0), NearLimitPercent)}
+		Room: min(max(cutoff-counted, 0), cutoff)}
 	switch {
 	case l.ResetAt > nowS:
 		w.Left, w.LeftBasis = l.ResetAt-nowS, TimeReset
@@ -430,8 +442,11 @@ func (d Decision) Find(name string) (Counted, bool) {
 // cannot both see an account as empty.
 func Choose(cands []Candidate, ledger Ledger, intent Intent, now time.Time) Decision {
 	d := Decision{Candidates: make([]Counted, len(cands)), Model: limitedModel(cands, intent.Models)}
+	// Headless jobs must wait at 80%. Following or moving a known
+	// session and naming an account keep their ordinary limits too.
+	newLaunch := intent.Kind == Auto && !intent.CanWait && intent.Owner == ""
 	for i, c := range cands {
-		d.Candidates[i] = count(c, ledger, i, now, d.Model)
+		d.Candidates[i] = count(c, ledger, i, now, d.Model, newLaunch)
 	}
 	switch intent.Kind {
 	case Forced:
@@ -538,7 +553,7 @@ func (d *Decision) auto(intent Intent, now time.Time) {
 	}
 	slices.SortStableFunc(open, func(a, b Counted) int {
 		return cmp.Or(
-			cmp.Compare(a.Load, b.Load),
+			cmp.Compare(a.RankedLoad(), b.RankedLoad()),
 			b.Week.pressing(a.Week),
 			cmp.Compare(a.LastPlacedMS, b.LastPlacedMS),
 			cmp.Compare(a.order, b.order),
@@ -724,18 +739,41 @@ func (d Decision) exclusions() string {
 	return strings.Join(parts, ", ")
 }
 
+// expiringWeek requires a dated shared week and every other weekly limit
+// to renew soon. An early Fable reset alone cannot replenish a shared week
+// with days to run. Only Claude Code's weekly rows have a fixed period.
+func expiringWeek(limits []Limit, nowS int64) bool {
+	shared := false
+	for _, l := range limits {
+		if l.Session {
+			continue
+		}
+		if l.Period <= 0 || l.Bad || l.ResetAt <= nowS || l.ResetAt-nowS > int64(resetHorizon/time.Second) {
+			return false
+		}
+		shared = shared || l.Model == ""
+	}
+	return shared
+}
+
 // count is one candidate as the rule ranks it. model is the model whose own
 // limit admits this launch (Decision.Model), "" for none: the account's row
 // for it is kept, and an account it cannot take is excluded like any other
 // an automatic choice avoids, behind whatever already excluded it.
-func count(c Candidate, ledger Ledger, order int, now time.Time, model string) Counted {
-	nowS, nowMS := now.Unix(), now.UnixMilli()
+func count(c Candidate, ledger Ledger, order int, now time.Time, model string, newLaunch bool) Counted {
+	nowS := now.Unix()
+	stale := c.ObservedAt > 0 && nowS-c.ObservedAt > int64(StaleAfter/time.Second)
+	cutoff := NearLimitPercent
+	expiring := newLaunch && c.ObservedAt > 0 && !stale && expiringWeek(c.Limits, nowS)
+	if expiring {
+		cutoff = expiringWeekPercent
+	}
 	out := Counted{
 		Name: c.Name, Ref: c.Ref, Key: c.Key, Excluded: c.Excluded, Unlaunchable: c.Unlaunchable,
 		ObservedAt: c.ObservedAt, Busy: len(c.Busy), order: order,
-		Stale:  c.ObservedAt > 0 && nowS-c.ObservedAt > int64(StaleAfter/time.Second),
+		Stale:  stale,
 		Limits: make([]CountedLimit, 0, len(c.Limits)),
-		Week:   week(Limit{}, 0, "", nowS),
+		Week:   week(Limit{}, 0, "", nowS, cutoff),
 	}
 	session := 0
 	for i, l := range c.Limits {
@@ -751,15 +789,12 @@ func count(c Candidate, ledger Ledger, order int, now time.Time, model string) C
 			cl.Basis = BasisStale
 		}
 		out.Limits = append(out.Limits, cl)
-		if cl.Counted >= NearLimitPercent {
-			out.NearLimit = true
-		}
 		if i == 0 || cl.Counted > out.Highest {
 			out.Highest, out.HighestBasis, out.HighestLabel, out.HighestReset = cl.Counted, cl.Basis, l.Label, l.ResetAt
 		}
 		if l.Session {
 			session = cl.Counted
-		} else if w := week(l, cl.Counted, cl.Basis, nowS); out.Week.Basis == "" || w.pressing(out.Week) < 0 {
+		} else if w := week(l, cl.Counted, cl.Basis, nowS, cutoff); out.Week.Basis == "" || w.pressing(out.Week) < 0 {
 			out.Week = w
 		}
 		if model != "" && l.Model != "" && SameModel(model, l.Model) &&
@@ -774,7 +809,7 @@ func count(c Candidate, ledger Ledger, order int, now time.Time, model string) C
 		}
 	}
 	for _, p := range ledger.Recent {
-		if p.Key != c.Key || !p.Counts(time.UnixMilli(nowMS)) {
+		if p.Key != c.Key || !p.Counts(now) {
 			continue
 		}
 		if isBusy(p, c.Busy) {
@@ -782,7 +817,15 @@ func count(c Candidate, ledger Ledger, order int, now time.Time, model string) C
 		}
 		out.Pending++
 	}
-	out.Load = max(session, 0)/StepPoints + out.Busy + out.Pending
+	active := out.Busy + out.Pending
+	out.Load = max(session, 0)/StepPoints + active
+	// At or above the ordinary threshold only an idle account gets another
+	// launch. The placement itself closes that opening under the store lock.
+	out.NearLimit = session >= NearLimitPercent || out.Highest >= cutoff ||
+		(out.Highest >= NearLimitPercent && active > 0)
+	if expiring && !out.NearLimit && out.Excluded == "" {
+		out.ResetCredit = resetCredit
+	}
 	out.LastPlacedMS = ledger.Last[c.Key].AtMS
 	return out
 }

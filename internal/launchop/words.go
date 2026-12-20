@@ -51,6 +51,9 @@ func launchLine(d placement.Decision, automatic bool, ref Session, owner string,
 	} else {
 		parts = append(parts, figures(c, now)...)
 		parts = append(parts, fmt.Sprintf("load %d", c.Load))
+		if c.ResetCredit > 0 {
+			parts = append(parts, resetNote(c))
+		}
 	}
 	parts = append(parts, modelFigure(d.Model, c)...)
 	if left := expiredLogins(d); left != "" {
@@ -249,6 +252,10 @@ func Cell(counted int, basis placement.Basis) string {
 	return figure(counted, basis)
 }
 
+func resetNote(c placement.Counted) string {
+	return fmt.Sprintf("weekly reset soon (−%d load)", c.ResetCredit)
+}
+
 func dryRunNote(c placement.Counted, model string, now time.Time, standing string) string {
 	var notes []string
 	if c.Excluded != "" {
@@ -256,6 +263,9 @@ func dryRunNote(c placement.Counted, model string, now time.Time, standing strin
 	}
 	if standing == reservedHere {
 		notes = append(notes, "reserved here")
+	}
+	if c.ResetCredit > 0 {
+		notes = append(notes, resetNote(c))
 	}
 	if c.NearLimit {
 		notes = append(notes, fmt.Sprintf("near a limit (%s %d%%)", shortLabel(c.HighestLabel), c.Highest))
