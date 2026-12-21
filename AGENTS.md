@@ -16,7 +16,8 @@ story, `docs/REFERENCE.md` what crosses commands, and
 - One maintainer's tool: each piece of work on its own branch, merged to
   `main` and pushed at milestones; keep changes proportional to demonstrated
   failures or requested features. Dependencies: the standard library, clikit
-  and Kong, plus `golang.org/x/term` for the board's raw mode. No cgo.
+  and Kong, plus `golang.org/x/term` for the board's raw mode. JSON is
+  `encoding/json/v2`. No cgo.
 - **Contracts other repositories depend on**, pinned by `TestContracts`
   against `cmd/headroom/testdata/contract/` (rewritten only with
   `HEADROOM_CONTRACT_UPDATE=1`). A change to one updates its consumers in the
