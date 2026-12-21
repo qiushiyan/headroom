@@ -252,7 +252,7 @@ func TestModelNamesMeetByFamily(t *testing.T) {
 	if d := chosen(t, limited, Ledger{}, Intent{Models: []string{"opus", "fable"}}); d.Model != "Fable" {
 		t.Errorf("--model opus --model fable: model %q", d.Model)
 	}
-	for _, name := range []string{"opusplan", "sonnet[1m]", "claude-opus-5-5"} {
+	for _, name := range []string{"opusplan", "sonnet[1m]", "claude-opus-5-6"} {
 		if got := family(name); strings.Contains(got, "fable") || got == "" {
 			t.Errorf("family(%q) = %q", name, got)
 		}
