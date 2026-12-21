@@ -16,7 +16,6 @@ package app
 // sessions on that account cannot. Spec: docs/specs/headless.md.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -83,7 +82,7 @@ func headlessExclusion(a accounts.Account, key state.Key, tok headless.Token, ok
 type headlessDoc struct {
 	Schema    int    `json:"schema"`
 	Placed    bool   `json:"placed"`
-	DryRun    bool   `json:"dry_run,omitempty"`
+	DryRun    bool   `json:"dry_run,omitzero"`
 	Account   string `json:"account,omitempty"`
 	Placement string `json:"placement,omitempty"` // the id `started` reports the session's process against
 	Reason    string `json:"reason,omitempty"`
@@ -229,9 +228,7 @@ func HeadlessPlace(std Streams, scope config.Scope, opts HeadlessPlaceOptions, p
 			}
 		}
 	}
-	enc := json.NewEncoder(std.Out)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(doc); err != nil {
+	if err := writeDocument(std.Out, doc); err != nil {
 		return err
 	}
 	return outcome
@@ -331,9 +328,7 @@ func HeadlessList(std Streams, scope config.Scope, asJSON bool, now time.Time) e
 		doc.Accounts = append(doc.Accounts, row)
 	}
 	if asJSON {
-		enc := json.NewEncoder(out)
-		enc.SetIndent("", "  ")
-		return enc.Encode(doc)
+		return writeDocument(out, doc)
 	}
 	nameW := len("account")
 	for _, r := range doc.Accounts {

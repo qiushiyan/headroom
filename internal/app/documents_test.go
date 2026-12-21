@@ -2,7 +2,8 @@ package app
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -53,8 +54,8 @@ func decodeDoc(t *testing.T, data []byte) vendorDoc {
 	}
 	// No routing fields, on the envelope or any account: every bare launch
 	// places itself (schema 8).
-	var envelope map[string]json.RawMessage
-	var accts []map[string]json.RawMessage
+	var envelope map[string]jsontext.Value
+	var accts []map[string]jsontext.Value
 	json.Unmarshal(data, &envelope)
 	json.Unmarshal(envelope["accounts"], &accts)
 	for _, field := range []string{"current", "mode"} {
@@ -268,7 +269,7 @@ func TestStoreProblemsCarryTheirVendor(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		var clean map[string]json.RawMessage
+		var clean map[string]jsontext.Value
 		if err := json.Unmarshal(run(both...), &clean); err != nil {
 			t.Fatal(err)
 		}

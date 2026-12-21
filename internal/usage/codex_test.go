@@ -144,6 +144,9 @@ func TestCodexEnvelopeAndDegradation(t *testing.T) {
 	if r := mustCodex(t, codexBody(`null`, "")); len(r.Rows) != 0 || r.Allowance.State != AllowanceUnknown {
 		t.Errorf("null rate_limit: %+v", r)
 	}
+	if r := mustCodex(t, codexBody(`null`, `"note":"\ud83d`+"\xff"+`","note":""`)); len(r.Rows) != 0 {
+		t.Errorf("odd strings beside the limits: %+v", r)
+	}
 	// Null windows, a null limit object and null additional limits add no rows.
 	r := mustCodex(t, codexBody(`{"allowed":true,"limit_reached":false,"primary_window":null,"secondary_window":null}`,
 		`"code_review_rate_limit":null,"additional_rate_limits":null`))

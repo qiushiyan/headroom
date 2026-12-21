@@ -7,7 +7,8 @@
 package browser
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -64,7 +65,7 @@ func ParseLocalState(data []byte) ([]Profile, error) {
 			} `json:"info_cache"`
 		} `json:"profile"`
 	}
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err := json.Unmarshal(data, &doc, jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)); err != nil {
 		return nil, fmt.Errorf("not Chrome's profile list: %w", err)
 	}
 	out := make([]Profile, 0, len(doc.Profile.InfoCache))

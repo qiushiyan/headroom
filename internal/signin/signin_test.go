@@ -60,6 +60,29 @@ func TestASigninMovesByItsRecord(t *testing.T) {
 	}
 }
 
+// What the vendor's screen said may end in the middle of a character, and the
+// sign-in is recorded, published and answered all the same. A time nobody has
+// is left out of each.
+func TestARecordHoldsWhateverTheVendorSaid(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "k.json")
+	rec := Record{Account: "a@x.com", State: Failed, Problem: "it said \xe2\x80", FinishedMS: 9}
+	if err := Write(path, rec); err != nil {
+		t.Fatal(err)
+	}
+	rec.Problem = "it said \uFFFD\uFFFD"
+	if disk := onDisk(t, path); disk != rec {
+		t.Errorf("on disk %+v, want %+v", disk, rec)
+	}
+	got, err := Line(rec)
+	if want := `{"account":"a@x.com","email":"","state":"failed","problem":"` + rec.Problem + `","finished_ms":9,"holder":{"pid":0,"start":0}}` + "\n"; err != nil || string(got) != want {
+		t.Errorf("line %q, %v; want %q", got, err, want)
+	}
+	got, err = Line(Reply{V: 1, Error: "\xff"})
+	if want := `{"v":1,"record":{"account":"","email":"","state":"","holder":{"pid":0,"start":0}},"error":"` + "\uFFFD" + `"}` + "\n"; err != nil || string(got) != want {
+		t.Errorf("line %q, %v; want %q", got, err, want)
+	}
+}
+
 // The two steps fail differently when the record cannot be written, and the
 // difference is the point. A code is authorized only by `exchanging` on disk,
 // so that step is not taken. An ending already happened, so it is returned as

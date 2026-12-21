@@ -23,7 +23,8 @@ package codexauth
 
 import (
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"os"
@@ -119,17 +120,20 @@ func Read(home string) Snapshot {
 	return Parse(data)
 }
 
+// lenient reads the vendor's document whatever its strings and names hold.
+var lenient = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
+
 // Parse applies the eligibility table's document rows (2–5 and 7) to the
 // file's bytes. Row 1, the absent file, is Read's; row 6, the stale token,
 // needs a clock and is TokenStale's.
 func Parse(data []byte) Snapshot {
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(data, &top); err != nil || top == nil {
+	var top map[string]jsontext.Value
+	if err := json.Unmarshal(data, &top, lenient); err != nil || top == nil {
 		return Snapshot{State: Unreadable}
 	}
 	var s Snapshot
 	if raw, ok := top["auth_mode"]; ok && !isNull(raw) {
-		if err := json.Unmarshal(raw, &s.Mode); err != nil {
+		if err := json.Unmarshal(raw, &s.Mode, lenient); err != nil {
 			// A mode that is not a string is not "chatgpt".
 			s.Mode = string(raw)
 		}
@@ -139,8 +143,8 @@ func Parse(data []byte) Snapshot {
 		}
 	}
 
-	var tokens map[string]json.RawMessage
-	if raw, ok := top["tokens"]; !ok || json.Unmarshal(raw, &tokens) != nil || tokens == nil {
+	var tokens map[string]jsontext.Value
+	if raw, ok := top["tokens"]; !ok || json.Unmarshal(raw, &tokens, lenient) != nil || tokens == nil {
 		s.State = NoTokens
 		return s
 	}
@@ -181,12 +185,12 @@ func Parse(data []byte) Snapshot {
 	return s
 }
 
-func isNull(raw json.RawMessage) bool { return strings.TrimSpace(string(raw)) == "null" }
+func isNull(raw jsontext.Value) bool { return strings.TrimSpace(string(raw)) == "null" }
 
 // str decodes a JSON string; anything else is "".
-func str(raw json.RawMessage) string {
+func str(raw jsontext.Value) string {
 	var s string
-	if len(raw) == 0 || json.Unmarshal(raw, &s) != nil {
+	if len(raw) == 0 || json.Unmarshal(raw, &s, lenient) != nil {
 		return ""
 	}
 	return s
@@ -203,7 +207,7 @@ func payload(token string) (map[string]any, bool) {
 		return nil, false
 	}
 	var claims map[string]any
-	if err := json.Unmarshal(raw, &claims); err != nil || claims == nil {
+	if err := json.Unmarshal(raw, &claims, lenient); err != nil || claims == nil {
 		return nil, false
 	}
 	return claims, true

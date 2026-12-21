@@ -7,7 +7,9 @@ package app
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"io"
 	"sync"
 	"time"
 
@@ -81,7 +83,7 @@ type jsonUsage struct {
 
 type jsonAttempt struct {
 	State          string  `json:"state"`
-	HTTPStatus     int     `json:"http_status,omitempty"`
+	HTTPStatus     int     `json:"http_status,omitzero"`
 	NextEligibleAt *string `json:"next_eligible_at,omitempty"` // RFC3339 UTC
 }
 
@@ -95,9 +97,9 @@ type jsonLimit struct {
 	Kind          string  `json:"kind,omitempty"`
 	Group         string  `json:"group,omitempty"`
 	Model         string  `json:"model,omitempty"`
-	Feature       string  `json:"feature,omitempty"`        // Codex: metered_feature of an additional limit
-	WindowSeconds int64   `json:"window_seconds,omitempty"` // Codex: the window's stated duration
-	Percent       int     `json:"percent"`                  // 0 when percent_state is "bad"
+	Feature       string  `json:"feature,omitempty"`       // Codex: metered_feature of an additional limit
+	WindowSeconds int64   `json:"window_seconds,omitzero"` // Codex: the window's stated duration
+	Percent       int     `json:"percent"`                 // 0 when percent_state is "bad"
 	PercentState  string  `json:"percent_state"`
 	ResetsAt      *string `json:"resets_at"` // RFC3339 UTC; null when unknown
 	ResetState    string  `json:"reset_state"`
@@ -106,7 +108,7 @@ type jsonLimit struct {
 	// Unstarted: nobody has spent against this window, so it has no reset yet
 	// (reset_state "none", resets_at null). A fact about the row — the three
 	// *_state fields keep their three values.
-	Unstarted bool `json:"unstarted,omitempty"`
+	Unstarted bool `json:"unstarted,omitzero"`
 }
 
 var healthNames = map[accountstate.Health]string{
@@ -133,6 +135,23 @@ var attemptNames = map[accountstate.AttemptState]string{
 	accountstate.AttemptStateUnavailable:     "state_unavailable",
 	accountstate.AttemptIdentityUnknown:      "identity_unknown",
 	accountstate.AttemptVendorFailed:         "vendor_failed", // agy exited non-zero
+}
+
+// document is doc as the commands print one: indented, with `&` and its kin
+// left as they are, since callers that do not decode JSON escapes copy a
+// login's URL out of it. What the vendor or the system said may not be UTF-8;
+// those bytes print as U+FFFD.
+func document(doc any) ([]byte, error) {
+	return json.Marshal(doc, jsontext.WithIndent("  "), jsontext.AllowInvalidUTF8(true))
+}
+
+func writeDocument(w io.Writer, doc any) error {
+	data, err := document(doc)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(append(data, '\n'))
+	return err
 }
 
 // jsonDocument serializes one board per vendor.
@@ -162,7 +181,7 @@ func jsonDocument(boards []round.View, generatedAt time.Time) ([]byte, error) {
 		}
 		doc.appendAccounts(b, now)
 	}
-	return json.MarshalIndent(doc, "", "  ")
+	return document(doc)
 }
 
 func (doc *jsonDoc) appendAccounts(b round.View, now int64) {

@@ -2,7 +2,8 @@ package state
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -29,14 +30,14 @@ func claimOne(t *testing.T, s *Store, k Key, now time.Time) Decision {
 	return dec[0]
 }
 
-func readRaw(t *testing.T, root string) map[string]json.RawMessage {
+func readRaw(t *testing.T, root string) map[string]jsontext.Value {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(root, "state.json"))
 	if err != nil {
 		t.Fatalf("read state.json: %v", err)
 	}
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(data, &m); err != nil {
+	var m map[string]jsontext.Value
+	if err := json.Unmarshal(data, &m, asStored); err != nil {
 		t.Fatalf("state.json is not an object: %v", err)
 	}
 	return m
@@ -283,6 +284,57 @@ func TestUnreadableSectionSurvivesAnUnrelatedWrite(t *testing.T) {
 	}
 	if raw := readRaw(t, root); string(raw["sessions"]) != `"not-an-object"` {
 		t.Errorf("a launch rebuilt the unreadable re-homes: %s", raw["sessions"])
+	}
+}
+
+// What the document carries for others goes back as they spelled it: a section
+// this binary does not read and a vendor's body keep the order of their
+// members, a repeated name, escapes, a string that is not UTF-8 and the digits
+// of a number. Only the whitespace is the writer's.
+func TestCarriedWordsGoBackAsSpelled(t *testing.T) {
+	root := t.TempDir()
+	const words = `{"z":1.0,"a":"\ud83d \u003c<\/` + "\xff" + `","a":12345678901234567890,"n":[1E5,-0]}`
+	now := time.Now()
+	writeDoc(t, root, `{"version":1,"extra":`+words+`,"accounts":{"dir:b":{"request":{"last_attempt_ms":`+itoa(now.UnixMilli())+
+		`,"next_eligible_ms":0},"usage":{"fetched_at_ms":`+itoa(now.UnixMilli())+`,"body":`+words+`}}}}`)
+	s := Open(rootScope(root))
+	if got, ok := s.Load().Observation(key("b"), now); !ok || string(got.Body) != words {
+		t.Fatalf("read %q, %v", got.Body, ok)
+	}
+	if !claimOne(t, s, key("a"), now).Permit {
+		t.Fatal("the claim was denied")
+	}
+	if got := compact(t, readRaw(t, root)["extra"]); got != words {
+		t.Errorf("the unread section became %q", got)
+	}
+	if got, _ := s.Load().Observation(key("b"), now); compact(t, got.Body) != words {
+		t.Errorf("the body became %q", got.Body)
+	}
+}
+
+// The ledger as it is written: entries in key order, and a count of nothing
+// left out.
+func TestTheLedgerAsWritten(t *testing.T) {
+	root := t.TempDir()
+	writeDoc(t, root, `{"version":1,"accounts":{"dir:z":{"request":{"last_attempt_ms":0,"next_eligible_ms":5}}}}`)
+	s := Open(rootScope(root))
+	now := time.UnixMilli(1_790_000_000_000)
+	keys := []Key{key("e"), key("d"), key("c"), key("b"), key("a")}
+	if _, err := s.Claim(keys, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Complete(key("a"), 1, OutcomeRefused, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	next := now.Add(s.spacing).UnixMilli()
+	refused := now.Add(max(CooldownBase, s.spacing)).UnixMilli()
+	want := `{"dir:a":{"name":"a","request":{"last_attempt_ms":1790000000000,"next_eligible_ms":` + itoa(refused) + `,"strikes":1,"generation":1}}`
+	for _, n := range []string{"b", "c", "d", "e"} {
+		want += `,"dir:` + n + `":{"name":"` + n + `","request":{"last_attempt_ms":1790000000000,"next_eligible_ms":` + itoa(next) + `,"generation":1}}`
+	}
+	want += `,"dir:z":{"request":{"last_attempt_ms":0,"next_eligible_ms":5}}}`
+	if got := compact(t, readRaw(t, root)["accounts"]); got != want {
+		t.Errorf("wrote %s\nwant  %s", got, want)
 	}
 }
 
@@ -547,8 +599,8 @@ func itoa(v int64) string {
 // compact normalizes whitespace so a comparison is about values, not layout.
 func compact(t *testing.T, b []byte) string {
 	t.Helper()
-	var out bytes.Buffer
-	if err := json.Compact(&out, b); err != nil {
+	out := jsontext.Value(b).Clone()
+	if err := out.Compact(); err != nil {
 		t.Fatalf("compact %s: %v", b, err)
 	}
 	return out.String()

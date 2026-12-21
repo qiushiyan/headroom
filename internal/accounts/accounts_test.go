@@ -121,6 +121,11 @@ func TestMetaEmail(t *testing.T) {
 	if !ok || email != "a@b.c" {
 		t.Errorf("got %q ok=%v, want a@b.c true", email, ok)
 	}
+	// Prompts live in the same file, some cut in the middle of a character.
+	os.WriteFile(path, []byte(`{"projects":{"/x":{"history":["\ud83d`+"\xff"+`"]},"/x":{}},"oauthAccount":{"emailAddress":"a@b.c"}}`), 0o644)
+	if email, ok := MetaEmail(path); !ok || email != "a@b.c" {
+		t.Errorf("beside odd strings: got %q ok=%v, want a@b.c true", email, ok)
+	}
 }
 
 // The vendor's own cached usage payload must parse through the *same*

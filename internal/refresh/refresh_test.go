@@ -1,9 +1,7 @@
 package refresh
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -78,8 +76,8 @@ func TestRequestLifecycle(t *testing.T) {
 					if r.Observation.ObservedAt < before.Unix() || r.Observation.ObservedAt > time.Now().Unix() {
 						t.Errorf("arrival timestamp=%d", r.Observation.ObservedAt)
 					}
-					var compact bytes.Buffer
-					_ = json.Compact(&compact, stored.Body)
+					compact := stored.Body.Clone()
+					_ = compact.Compact()
 					if !ok || compact.String() != tc.body || stored.FetchedAtMS/1000 != r.Observation.ObservedAt {
 						t.Errorf("stored=%+v, ok=%v", stored, ok)
 					}

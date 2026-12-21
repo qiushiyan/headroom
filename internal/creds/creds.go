@@ -8,7 +8,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -95,7 +96,7 @@ func Parse(raw string) (Blob, bool) {
 	var outer struct {
 		ClaudeAiOauth map[string]any `json:"claudeAiOauth"`
 	}
-	if err := json.Unmarshal([]byte(raw), &outer); err != nil || outer.ClaudeAiOauth == nil {
+	if err := json.Unmarshal([]byte(raw), &outer, jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)); err != nil || outer.ClaudeAiOauth == nil {
 		return Blob{ExpiresState: tag.None, RefreshState: tag.None}, false
 	}
 	o := outer.ClaudeAiOauth
@@ -339,10 +340,6 @@ func asEpochMS(v any) (int64, tag.State) {
 		return 0, tag.None
 	case float64:
 		return int64(n), tag.OK
-	case json.Number:
-		if i, err := n.Int64(); err == nil {
-			return i, tag.OK
-		}
 	case string:
 		if n == "" {
 			return 0, tag.None

@@ -10,7 +10,8 @@ package peers
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -41,10 +42,10 @@ type Document struct {
 // name for a person reading the document (nothing matches on it), when the
 // response arrived, and the response.
 type Reading struct {
-	Account     string          `json:"account"`
-	Name        string          `json:"name"`
-	FetchedAtMS int64           `json:"fetched_at_ms"`
-	Body        json.RawMessage `json:"body"`
+	Account     string         `json:"account"`
+	Name        string         `json:"name"`
+	FetchedAtMS int64          `json:"fetched_at_ms"`
+	Body        jsontext.Value `json:"body"`
 }
 
 // Encode is the document for this machine's own readings.
@@ -66,7 +67,7 @@ func Decode(vendor config.Vendor, data []byte) (map[string]state.Observation, er
 		Vendor   string     `json:"vendor"`
 		Readings *[]Reading `json:"readings"`
 	}
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err := json.Unmarshal(data, &doc, jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)); err != nil {
 		return nil, errors.New("its answer is not a readings document")
 	}
 	switch {

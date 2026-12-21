@@ -1,7 +1,7 @@
 package app
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -241,4 +241,14 @@ func declared(t *testing.T, typ string) int {
 	}
 	t.Fatalf("facts.go declares no %s constants", typ)
 	return 0
+}
+
+// What the system said may not be UTF-8, and it is still printed; `&` and its
+// kin print as they are.
+func TestADocumentPrintsWhateverWasSaid(t *testing.T) {
+	got, err := document(jsonProblem{Vendor: "claude", Section: "document", Detail: "open /caf\xe9: <a> & b"})
+	want := "{\n  \"vendor\": \"claude\",\n  \"section\": \"document\",\n  \"detail\": \"open /caf\uFFFD: <a> & b\"\n}"
+	if err != nil || string(got) != want {
+		t.Errorf("printed %q, %v; want %q", got, err, want)
+	}
 }

@@ -1,7 +1,8 @@
 package check
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -142,7 +143,7 @@ func cleanupPeriod(path string) (days int, isSet bool, err error) {
 	var s struct {
 		CleanupPeriodDays *int `json:"cleanupPeriodDays"`
 	}
-	if err := json.Unmarshal(data, &s); err != nil {
+	if err := json.Unmarshal(data, &s, jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)); err != nil {
 		return 0, false, fmt.Errorf("%s: %v", path, err)
 	}
 	switch {

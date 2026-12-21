@@ -12,7 +12,8 @@ import (
 	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -158,10 +159,10 @@ type Record struct {
 	Reason      string `json:"reason,omitempty"`
 	Problem     string `json:"problem,omitempty"`
 	URL         string `json:"url,omitempty"`
-	StartedMS   int64  `json:"started_ms,omitempty"`
-	ExpiresMS   int64  `json:"expires_ms,omitempty"`
-	FinishedMS  int64  `json:"finished_ms,omitempty"`
-	LoginEndsMS int64  `json:"login_ends_ms,omitempty"`
+	StartedMS   int64  `json:"started_ms,omitzero"`
+	ExpiresMS   int64  `json:"expires_ms,omitzero"`
+	FinishedMS  int64  `json:"finished_ms,omitzero"`
+	LoginEndsMS int64  `json:"login_ends_ms,omitzero"`
 
 	// SigninState is the tag of the URL handed out (browser.SigninURL): what
 	// a code from its page carries after the #, which a code must carry.
@@ -300,9 +301,21 @@ func Read(path string) (rec Record, found bool, err error) {
 	return rec, true, nil
 }
 
+// anyText lets what the vendor or the system said into a record whatever its
+// bytes: one that is not UTF-8 is written as U+FFFD, and the sign-in is still
+// recorded.
+var anyText = jsontext.AllowInvalidUTF8(true)
+
+// Line is a record, a request or a reply as the one JSON line its reader
+// waits for.
+func Line(v any) ([]byte, error) {
+	data, err := json.Marshal(v, anyText)
+	return append(data, '\n'), err
+}
+
 // Write replaces the record at path whole.
 func Write(path string, rec Record) error {
-	data, err := json.MarshalIndent(rec, "", "  ")
+	data, err := json.Marshal(rec, anyText, jsontext.WithIndent("  "))
 	if err != nil {
 		return err
 	}
@@ -311,11 +324,11 @@ func Write(path string, rec Record) error {
 
 // WriteVendor registers the vendor process just started for the dir.
 func WriteVendor(path string, p Proc) error {
-	data, err := json.Marshal(p)
+	data, err := Line(p)
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(path, ".vendor-*", append(data, '\n'))
+	return atomicfile.Write(path, ".vendor-*", data)
 }
 
 // ReadVendor is the vendor process registered for the dir; ok is false when
@@ -394,7 +407,11 @@ func Call(path string, req Request, wait time.Duration) (Reply, error) {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(wait))
 	req.V = Version
-	if err := json.NewEncoder(conn).Encode(req); err != nil {
+	asked, err := Line(req)
+	if err != nil {
+		return Reply{}, err
+	}
+	if _, err := conn.Write(asked); err != nil {
 		return Reply{}, err
 	}
 	line, err := bufio.NewReader(conn).ReadBytes('\n')
@@ -432,6 +449,8 @@ func ReadRequest(conn net.Conn, wait time.Duration) (Request, error) {
 func Answer(conn net.Conn, rep Reply) {
 	rep.V = Version
 	conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	json.NewEncoder(conn).Encode(rep)
+	if line, err := Line(rep); err == nil {
+		conn.Write(line)
+	}
 	conn.Close()
 }

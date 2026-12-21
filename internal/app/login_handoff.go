@@ -15,7 +15,6 @@ package app
 
 import (
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -468,14 +467,4 @@ func printSignin(std Streams, rec signin.Record, code int, reused *bool) error {
 		return Status(code)
 	}
 	return nil
-}
-
-// writeDocument prints a login document indented, with `&` and its kin left
-// as they are: the URL in it is copied out by callers that do not decode
-// JSON escapes.
-func writeDocument(w io.Writer, doc any) error {
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	return enc.Encode(doc)
 }

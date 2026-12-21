@@ -2,7 +2,8 @@ package round
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,8 +21,8 @@ import (
 	"github.com/qiushiyan/headroom/internal/usage"
 )
 
-func weekly(pct int) json.RawMessage {
-	return json.RawMessage(fmt.Sprintf(`{"limits":[{"kind":"weekly_all","group":"weekly","percent":%d,"resets_at":"2099-01-01T00:00:00Z"}]}`, pct))
+func weekly(pct int) jsontext.Value {
+	return jsontext.Value(fmt.Sprintf(`{"limits":[{"kind":"weekly_all","group":"weekly","percent":%d,"resets_at":"2099-01-01T00:00:00Z"}]}`, pct))
 }
 
 // answer is another machine's readings document holding one reading per id,

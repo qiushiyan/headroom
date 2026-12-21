@@ -164,6 +164,26 @@ func TestTheTokenFile(t *testing.T) {
 	}
 }
 
+// The file as it is written: accounts in name order, and an end the vendor did
+// not state left out.
+func TestTheTokenFileAsWritten(t *testing.T) {
+	root := t.TempDir()
+	want := "{\n  \"v\": 1,\n  \"tokens\": {"
+	for i, name := range []string{"a@x.com", "b@x.com", "c@x.com", "d@x.com", "e@x.com"} {
+		if err := Put(root, name, Token{Value: tok, MintedMS: 1, Key: "uuid:" + name}); err != nil {
+			t.Fatal(err)
+		}
+		if i > 0 {
+			want += ","
+		}
+		want += "\n    \"" + name + "\": {\n      \"token\": \"" + tok + "\",\n      \"minted_at_ms\": 1,\n      \"account\": \"uuid:" + name + "\"\n    }"
+	}
+	want += "\n  }\n}"
+	if got, err := os.ReadFile(Path(root)); err != nil || string(got) != want {
+		t.Errorf("wrote %s, %v; want %s", got, err, want)
+	}
+}
+
 func TestEnded(t *testing.T) {
 	now := time.Now()
 	if (Token{}).Ended(now) {

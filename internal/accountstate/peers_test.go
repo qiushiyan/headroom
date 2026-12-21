@@ -1,8 +1,6 @@
 package accountstate
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"testing"
@@ -102,8 +100,8 @@ func TestOwnReadingsAreThisMachinesNewest(t *testing.T) {
 	if len(own) != 1 || own[0].Key.UUID != "uuid-1" {
 		t.Fatalf("own readings = %+v, want the primary's", own)
 	}
-	var got bytes.Buffer
-	if err := json.Compact(&got, own[0].Obs.Body); err != nil || got.String() != string(weekly(40)) {
+	got := own[0].Obs.Body.Clone()
+	if err := got.Compact(); err != nil || got.String() != string(weekly(40)) {
 		t.Errorf("handed on %s, want this machine's own 40%% reading", own[0].Obs.Body)
 	}
 

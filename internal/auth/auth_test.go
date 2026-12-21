@@ -12,6 +12,11 @@ func TestParse(t *testing.T) {
 		t.Errorf("logged-in status: %+v ok=%v", st, ok)
 	}
 
+	st, ok = Parse([]byte(`{"loggedIn":true,"email":"a@x.com","orgName":"\ud83d` + "\xff" + `","orgId":"o","orgId":"o"}`))
+	if !ok || !st.LoggedIn || st.Email != "a@x.com" {
+		t.Errorf("an answer with odd strings beside the verdict: %+v ok=%v", st, ok)
+	}
+
 	st, ok = Parse([]byte(`{"loggedIn":false}`))
 	if !ok || st.LoggedIn || !st.Answered() {
 		t.Errorf("logged-out status: %+v ok=%v", st, ok)

@@ -1,7 +1,8 @@
 package sessions
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -72,14 +73,9 @@ func ReadRegistry(accountName, dir string) Registry {
 		}
 		path := filepath.Join(sdir, e.Name())
 		data, err := os.ReadFile(path)
-		var rec struct {
-			SessionID   string          `json:"sessionId"`
-			PID         int             `json:"pid"`
-			StartedAtMS int64           `json:"startedAt"`
-			Status      json.RawMessage `json:"status"`
-		}
+		var rec claim
 		if err == nil {
-			err = json.Unmarshal(data, &rec)
+			rec, err = decodeClaim(data)
 		}
 		ok := err == nil && rec.SessionID != "" && rec.PID > 0 && rec.StartedAtMS > 0
 		if !ok {
@@ -94,14 +90,48 @@ func ReadRegistry(accountName, dir string) Registry {
 	return out
 }
 
+// lenient reads the vendor's files, whatever their strings and names hold.
+var lenient = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
+
+// claim is what headroom reads of one registry file.
+type claim struct {
+	SessionID   string
+	PID         int
+	StartedAtMS int64
+	Status      jsontext.Value
+}
+
+// decodeClaim reads each field on its own, so one of the wrong type costs that
+// field and the error, and the claim still names its session. A file that is
+// not whole JSON claims nothing: a write in progress names no session.
+func decodeClaim(data []byte) (claim, error) {
+	var raw struct {
+		SessionID jsontext.Value `json:"sessionId"`
+		PID       jsontext.Value `json:"pid"`
+		StartedAt jsontext.Value `json:"startedAt"`
+		Status    jsontext.Value `json:"status"`
+	}
+	if err := json.Unmarshal(data, &raw, lenient); err != nil {
+		return claim{}, err
+	}
+	c := claim{Status: raw.Status}
+	field := func(v jsontext.Value, into any) error {
+		if len(v) == 0 {
+			return nil
+		}
+		return json.Unmarshal(v, into, lenient)
+	}
+	return c, errors.Join(field(raw.SessionID, &c.SessionID), field(raw.PID, &c.PID), field(raw.StartedAt, &c.StartedAtMS))
+}
+
 // decodeStatus reads the status field as a non-empty string. Absent or null
 // is tag.None; anything else that is not a non-empty string is tag.Bad.
-func decodeStatus(raw json.RawMessage) (string, tag.State) {
+func decodeStatus(raw jsontext.Value) (string, tag.State) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return "", tag.None
 	}
 	var s string
-	if err := json.Unmarshal(raw, &s); err != nil || s == "" {
+	if err := json.Unmarshal(raw, &s, lenient); err != nil || s == "" {
 		return "", tag.Bad
 	}
 	return s, tag.OK

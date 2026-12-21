@@ -1,7 +1,9 @@
 package codexauth_test
 
 import (
-	"encoding/json"
+	"bytes"
+	"encoding/base64"
+	"encoding/json/v2"
 	"os"
 	"testing"
 	"time"
@@ -60,6 +62,8 @@ func TestParseEligibilityTable(t *testing.T) {
 		{"row 5: user id containing the key's separator", codexauthtest.Login{Email: "a@x.com", AccountID: "acct-1", UserID: "user/1", Token: "t"}.Document(), codexauth.IdentityUnknown},
 		{"row 7: a ChatGPT login", good().Document(), codexauth.OK},
 		{"row 7: auth_mode absent beside ChatGPT tokens", edit(t, func(top map[string]any) { delete(top, "auth_mode") }), codexauth.OK},
+		{"row 7: odd strings beside the login", append([]byte(`{"note":"\ud83d`+"\xff"+`","note":"",`), good().Document()[1:]...), codexauth.OK},
+		{"row 7: odd strings beside the tokens", bytes.Replace(good().Document(), []byte(`"tokens":{`), []byte(`"tokens":{"note":"\ud83d`+"\xff"+`","note":"",`), 1), codexauth.OK},
 		{"row 7: auth_mode null", edit(t, func(top map[string]any) { top["auth_mode"] = nil }), codexauth.OK},
 	} {
 		s := codexauth.Parse(c.doc)
@@ -71,6 +75,21 @@ func TestParseEligibilityTable(t *testing.T) {
 		if (s.State == codexauth.OK) != (s.Identity() != "") {
 			t.Errorf("%s: state %v with identity %q", c.name, s.State, s.Identity())
 		}
+	}
+}
+
+// The same strings inside the login — an organization's name cut in the middle
+// of a character, in the id token's claims — cost it nothing either.
+func TestParseReadsPastOddStringsInTheLogin(t *testing.T) {
+	const odd = `\ud83d` + "\xff"
+	claims := `{"email":"a@x.com","org":"` + odd + `","org":"","https://api.openai.com/auth":{"chatgpt_user_id":"u"}}`
+	jwt := "e30." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".sig"
+	s := codexauth.Parse([]byte(`{"tokens":{"id_token":"` + jwt + `","access_token":"t` + odd + `","account_id":"a` + odd + `"}}`))
+	if s.State != codexauth.OK || s.Identity() != "a\uFFFD\uFFFD/u" || s.Email != "a@x.com" || s.AccessToken != "t\uFFFD\uFFFD" {
+		t.Errorf("parsed %+v", s)
+	}
+	if s := codexauth.Parse([]byte(`{"auth_mode":"` + odd + `"}`)); s.State != codexauth.OtherMode || s.Mode != "\uFFFD\uFFFD" {
+		t.Errorf("an odd mode: %+v", s)
 	}
 }
 

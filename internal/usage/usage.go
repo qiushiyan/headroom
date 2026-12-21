@@ -2,7 +2,8 @@
 package usage
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"math"
 	"strconv"
@@ -129,11 +130,15 @@ func (r Row) RolledOver(now int64) bool {
 
 var ErrUnparseable = errors.New("response not parseable")
 
+// lenient reads a vendor's document whatever its strings and names hold: what
+// headroom needs of it is judged field by field, never by the encoding.
+var lenient = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true))
+
 // ParseLimits decodes the current limits envelope. An empty array is an
 // observation of no limits; a missing or malformed array is an unknown response.
 func ParseLimits(body []byte) ([]Row, error) {
 	var top map[string]any
-	if err := json.Unmarshal(body, &top); err != nil {
+	if err := json.Unmarshal(body, &top, lenient); err != nil {
 		return nil, ErrUnparseable
 	}
 	entries, ok := top["limits"].([]any)

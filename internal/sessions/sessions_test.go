@@ -39,6 +39,14 @@ not json at all
 	}
 }
 
+// A prompt cut in the middle of a character is an ordinary line.
+func TestParseHistoryReadsPastOddStrings(t *testing.T) {
+	h := ParseHistory(strings.NewReader(`{"display":"\ud83d` + "\xff" + `","display":"","sessionId":"s","timestamp":7}` + "\n"))
+	if h.Bad != 0 || h.Newest["s"] != 7 {
+		t.Errorf("history = %+v", h)
+	}
+}
+
 func TestResolveOwner(t *testing.T) {
 	names := map[string]bool{"a": true, "b": true}
 	hist := func(m map[string]map[string]int64) map[string]History {
@@ -149,6 +157,15 @@ func TestRegistryProblemsKeepTheirScope(t *testing.T) {
 	if got := evidence["known"].State; got != LiveUnknown {
 		t.Fatalf("damaged identifiable claim = %v", got)
 	}
+	// A field of the wrong type costs itself, wherever it stands: the claim
+	// still names its session, and what it says of the rest. A file cut short
+	// names none, whatever it had got to.
+	os.WriteFile(filepath.Join(dir, "typed.json"), []byte(`{"pid":"7","note":"\ud83d","note":"","sessionId":"typed\ud83d","startedAt":5,"status":"busy"}`), 0644)
+	os.WriteFile(filepath.Join(dir, "cut.json"), []byte(`{"pid":7,"sessionId":"cut","startedAt":17`), 0644)
+	reg = ReadRegistry("a", root)
+	if len(reg.Entries) != 2 || reg.Entries[1] != (RegistryEntry{Account: "a", SessionID: "typed\uFFFD", StartedAtMS: 5, Status: "busy"}) || len(reg.Problems) != 4 {
+		t.Fatalf("damaged claims = %+v", reg)
+	}
 	os.Chmod(dir, 0)
 	defer os.Chmod(dir, 0755)
 	if !ReadRegistry("a", root).Unreadable {
@@ -175,6 +192,7 @@ func TestRegistryCarriesTheVendorsStatus(t *testing.T) {
 	rec(5, `,"status":7`)
 	rec(6, `,"status":null`)
 	rec(7, `,"status":""`)
+	rec(8, `,"status":"\ud83d"`)
 
 	want := map[int]struct {
 		status string
@@ -188,6 +206,7 @@ func TestRegistryCarriesTheVendorsStatus(t *testing.T) {
 		5: {"", tag.Bad, false},
 		6: {"", tag.None, false},
 		7: {"", tag.Bad, false},
+		8: {"\uFFFD", tag.OK, false},
 	}
 	reg := ReadRegistry("a", dir)
 	if len(reg.Entries) != len(want) || len(reg.Problems) != 0 {

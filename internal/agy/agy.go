@@ -11,7 +11,8 @@ package agy
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 )
 
@@ -54,12 +55,17 @@ func EmailFromLog(log []byte) string {
 // names nobody, and nothing on disk names the signed-in Google account, so
 // the identity travels inside the one stored body every reader replays.
 type Envelope struct {
-	Email  string          `json:"email"`
-	Answer json.RawMessage `json:"agy"`
+	Email  string         `json:"email"`
+	Answer jsontext.Value `json:"agy"`
 }
 
 // ErrNotJSON is an answer that is not a JSON object: nothing to store.
 var ErrNotJSON = errors.New("agy printed no JSON object")
+
+// asPrinted takes agy's words as they come and gives them back so: a repeated
+// name and bytes that are not UTF-8 pass, and a string keeps its spelling.
+var asPrinted = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true),
+	jsontext.PreserveRawStrings(true))
 
 // Wrap builds the stored document from one run's stdout and log. The answer
 // keeps every value as agy printed it (the encoder drops only insignificant
@@ -67,10 +73,10 @@ var ErrNotJSON = errors.New("agy printed no JSON object")
 // here, so the store never holds a body no parser could read.
 func Wrap(stdout, log []byte) ([]byte, error) {
 	answer := bytes.TrimSpace(stdout)
-	var probe map[string]json.RawMessage
-	if json.Unmarshal(answer, &probe) != nil || probe == nil {
+	var probe map[string]jsontext.Value
+	if json.Unmarshal(answer, &probe, asPrinted) != nil || probe == nil {
 		// null decodes without an error, into no map at all.
 		return nil, ErrNotJSON
 	}
-	return json.Marshal(Envelope{Email: EmailFromLog(log), Answer: answer})
+	return json.Marshal(Envelope{Email: EmailFromLog(log), Answer: answer}, asPrinted)
 }

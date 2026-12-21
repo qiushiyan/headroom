@@ -2,7 +2,7 @@ package sessions
 
 import (
 	"bufio"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"os"
 	"path/filepath"
@@ -56,7 +56,7 @@ func ParseHistory(r io.Reader) History {
 			SessionID string `json:"sessionId"`
 			Timestamp int64  `json:"timestamp"`
 		}
-		if json.Unmarshal(line, &rec) != nil || rec.SessionID == "" || rec.Timestamp <= 0 {
+		if json.Unmarshal(line, &rec, lenient) != nil || rec.SessionID == "" || rec.Timestamp <= 0 {
 			h.Bad++
 		} else if rec.Timestamp > h.Newest[rec.SessionID] {
 			h.Newest[rec.SessionID] = rec.Timestamp

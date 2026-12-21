@@ -211,6 +211,7 @@ func TestCheckRetention(t *testing.T) {
 		wantSkip           string
 	}{
 		{name: "one shared file", primary: shared, a: "link", wantOK: []string{oneFile, "after 365 days"}},
+		{name: "odd strings beside the period", primary: `{"env":{"A":"\ud83d` + "\xff" + `","A":""},"cleanupPeriodDays": 365}`, a: "link", wantOK: []string{oneFile, "after 365 days"}},
 		{name: "account on the default", primary: shared, wantFail: []string{oneFile, "primary 365, a@x.com 30 (unset)"}},
 		{name: "one shared file, period unset", primary: "{}", a: "link", wantOK: []string{oneFile}, wantFail: []string{"cleanupPeriodDays unset (primary, a@x.com)"}},
 		{name: "no settings anywhere", wantFail: []string{oneFile, "cleanupPeriodDays unset (primary, a@x.com)"}},

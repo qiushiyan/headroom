@@ -5,7 +5,7 @@ package codexauthtest
 
 import (
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,7 +27,7 @@ type Login struct {
 // JWT encodes claims as an unsigned token.
 func JWT(claims map[string]any) string {
 	enc := func(v any) string {
-		b, _ := json.Marshal(v)
+		b, _ := json.Marshal(v, json.Deterministic(true))
 		return base64.RawURLEncoding.EncodeToString(b)
 	}
 	return enc(map[string]string{"alg": "none"}) + "." + enc(claims) + ".sig"
@@ -72,7 +72,7 @@ func (l Login) Document() []byte {
 		"OPENAI_API_KEY": nil,
 		"tokens":         tokens,
 		"last_refresh":   "2026-09-13T08:00:00Z",
-	})
+	}, json.Deterministic(true))
 	return b
 }
 

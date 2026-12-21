@@ -21,7 +21,8 @@
 package state
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -36,6 +37,13 @@ import (
 	"github.com/qiushiyan/headroom/internal/placement"
 	"github.com/qiushiyan/headroom/internal/sessions"
 )
+
+// asStored is how the document is read and written. The bodies and sections it
+// carries are other programs' words, so nothing in one may make the document
+// unreadable or unwritable: a repeated name and bytes that are not UTF-8 pass
+// both ways, and a string goes back spelled as it came.
+var asStored = json.JoinOptions(jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true),
+	jsontext.PreserveRawStrings(true), json.Deterministic(true))
 
 const (
 	// Version is the schema this binary writes. A document carrying a higher
@@ -119,22 +127,22 @@ func (k Key) ID() string {
 // and silently mutate vendor data in the one component that promised not to
 // interpret it.
 //
-// Held as a RawMessage, the body is re-emitted by the encoder as tokens, so
+// Held as a jsontext.Value, the body is re-emitted by the encoder as tokens, so
 // insignificant whitespace is normalized while every value — number literals
 // included, at full precision — survives exactly. That is the property that
 // matters; byte-for-byte identity is not promised, and nesting the body as
 // real JSON rather than an escaped string is what keeps the file readable
 // with jq.
 type Observation struct {
-	FetchedAtMS int64           `json:"fetched_at_ms"`
-	Body        json.RawMessage `json:"body"`
+	FetchedAtMS int64          `json:"fetched_at_ms"`
+	Body        jsontext.Value `json:"body"`
 }
 
 type request struct {
 	LastAttemptMS  int64 `json:"last_attempt_ms"`
 	NextEligibleMS int64 `json:"next_eligible_ms"`
-	Strikes        int   `json:"strikes,omitempty"`
-	Generation     int64 `json:"generation,omitempty"`
+	Strikes        int   `json:"strikes,omitzero"`
+	Generation     int64 `json:"generation,omitzero"`
 }
 
 type accountRec struct {
@@ -195,7 +203,7 @@ func (s section) String() string { return sectionNames[s] }
 // survives a write by a section it could.
 type doc struct {
 	root     string // the accounts root this document was read from, and is written to
-	raw      map[string]json.RawMessage
+	raw      map[string]jsontext.Value
 	version  int
 	accounts map[string]accountRec
 	sessions map[string]sessions.OwnerRec
@@ -284,7 +292,7 @@ func statePath(accountsRoot string) string {
 func read(accountsRoot string, readPeers bool) *doc {
 	d := &doc{
 		root:     accountsRoot,
-		raw:      map[string]json.RawMessage{},
+		raw:      map[string]jsontext.Value{},
 		version:  Version,
 		accounts: map[string]accountRec{},
 		sessions: map[string]sessions.OwnerRec{},
@@ -313,14 +321,14 @@ func read(accountsRoot string, readPeers bool) *doc {
 		return d
 	}
 	d.cond = condDecoded
-	if err := json.Unmarshal(data, &d.raw); err != nil {
+	if err := json.Unmarshal(data, &d.raw, asStored); err != nil {
 		// The outer document is not JSON at all, so no section can be recovered
 		// from it — per-section tolerance only works while the envelope holds.
 		// No reader takes any section of it as read (has). The bytes are kept
 		// aside before anything replaces them (commit does it), the ledger
 		// stays conservative until a claim rebuilds it, and `check` reports
 		// the whole thing.
-		d.raw = map[string]json.RawMessage{}
+		d.raw = map[string]jsontext.Value{}
 		d.cond = condNotJSON
 		d.held[secAccounts] = true
 		d.problems = append(d.problems, Problem{"document",
@@ -333,7 +341,7 @@ func read(accountsRoot string, readPeers bool) *doc {
 	// and keeps the value it started from: an empty record, this version.
 	decoded := func(section string, v any) bool {
 		b, ok := d.raw[section]
-		return !ok || json.Unmarshal(b, v) == nil
+		return !ok || json.Unmarshal(b, v, asStored) == nil
 	}
 	if !decoded("version", &d.version) {
 		d.version = Version
@@ -474,7 +482,7 @@ type AuditRecord struct {
 	ID             string
 	Name           string
 	FetchedAtMS    int64
-	Body           json.RawMessage
+	Body           jsontext.Value
 	Strikes        int
 	NextEligibleMS int64
 }
@@ -513,7 +521,7 @@ func validOwners(m map[string]sessions.OwnerRec) bool {
 func (d *doc) marshal() ([]byte, error) {
 	// Start from the raw sections so anything this binary did not decode —
 	// a newer schema's addition, a quarantined section — survives untouched.
-	out := make(map[string]json.RawMessage, len(d.raw)+3)
+	out := make(map[string]jsontext.Value, len(d.raw)+3)
 	maps.Copy(out, d.raw)
 	v, err := json.Marshal(Version)
 	if err != nil {
@@ -531,7 +539,7 @@ func (d *doc) marshal() ([]byte, error) {
 		case gone:
 			delete(out, sec.String())
 		default:
-			out[sec.String()], err = json.Marshal(val)
+			out[sec.String()], err = json.Marshal(val, asStored)
 		}
 	}
 	put(secAccounts, false, d.accounts)
@@ -540,7 +548,7 @@ func (d *doc) marshal() ([]byte, error) {
 		// silence it owes is kept by writing the section as one no reader
 		// decodes, so the next reader holds it too and the first claim, not
 		// whichever write came first, rebuilds it quiet.
-		out[secAccounts.String()] = json.RawMessage(`"unreadable: rebuilt quiet by the next claim"`)
+		out[secAccounts.String()] = jsontext.Value(`"unreadable: rebuilt quiet by the next claim"`)
 	}
 	put(secSessions, false, d.sessions)
 	put(secRuns, len(d.runs) == 0, d.runs)
@@ -549,7 +557,7 @@ func (d *doc) marshal() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.MarshalIndent(out, "", "  ")
+	return json.Marshal(out, asStored, jsontext.WithIndent("  "))
 }
 
 // setAside quarantines a disposable section that did not decode: its bytes

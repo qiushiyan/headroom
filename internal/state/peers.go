@@ -51,10 +51,10 @@ const (
 // out.
 type peerRec struct {
 	AttemptMS  int64                  `json:"attempt_ms"`
-	Generation int64                  `json:"generation,omitempty"`
-	Outcome    int64                  `json:"outcome_generation,omitempty"`
-	PulledMS   int64                  `json:"pulled_ms,omitempty"`
-	FailedMS   int64                  `json:"failed_ms,omitempty"`
+	Generation int64                  `json:"generation,omitzero"`
+	Outcome    int64                  `json:"outcome_generation,omitzero"`
+	PulledMS   int64                  `json:"pulled_ms,omitzero"`
+	FailedMS   int64                  `json:"failed_ms,omitzero"`
 	Error      string                 `json:"error,omitempty"`
 	Readings   map[string]Observation `json:"readings,omitempty"`
 }

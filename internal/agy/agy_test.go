@@ -1,7 +1,7 @@
 package agy
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"testing"
@@ -43,6 +43,17 @@ func TestWrapKeepsTheAnswerVerbatimBesideWhoseItIs(t *testing.T) {
 	}
 	if env.Email != "me@gmail.com" || string(env.Answer) != answer {
 		t.Errorf("envelope %+v, want the email and the answer byte for byte", env)
+	}
+}
+
+// A string agy cut in the middle of a character, a repeated name and an
+// escape are its words like any other, and a sign-in line that is not UTF-8
+// still names one.
+func TestWrapKeepsOddStringsAsSpelled(t *testing.T) {
+	answer := `{"note":"\ud83d \u003c<\/` + "\xff" + `","note":1.0}`
+	body, err := Wrap([]byte(answer), []byte("applyAuthResult: email=me\xff@gmail.com,"))
+	if want := `{"email":"me` + "\uFFFD" + `@gmail.com","agy":` + answer + `}`; err != nil || string(body) != want {
+		t.Errorf("wrapped %q, %v; want %q", body, err, want)
 	}
 }
 

@@ -1,7 +1,8 @@
 package usage
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strings"
 	"time"
 
@@ -40,7 +41,7 @@ var agyWindows = map[string]int64{
 // list; everything inside degrades visibly, row by row, and is never dropped.
 func parseAgy(body []byte) (Reading, error) {
 	var env agy.Envelope
-	if err := json.Unmarshal(body, &env); err != nil || len(env.Answer) == 0 {
+	if err := json.Unmarshal(body, &env, lenient); err != nil || len(env.Answer) == 0 {
 		return Reading{}, ErrUnparseable
 	}
 	var answer struct {
@@ -48,11 +49,11 @@ func parseAgy(body []byte) (Reading, error) {
 		Command *struct {
 			Name string `json:"name"`
 			Data *struct {
-				Groups []json.RawMessage `json:"groups"`
+				Groups []jsontext.Value `json:"groups"`
 			} `json:"data"`
 		} `json:"command"`
 	}
-	if err := json.Unmarshal(env.Answer, &answer); err != nil {
+	if err := json.Unmarshal(env.Answer, &answer, lenient); err != nil {
 		return Reading{}, ErrUnparseable
 	}
 	// `/quota` answers as `usage` too; anything else is not this document.
@@ -69,9 +70,9 @@ func parseAgy(body []byte) (Reading, error) {
 
 // agyGroup is one group's buckets as rows. A group that is not an object, or
 // whose bucket list is not a list, is one row that says it cannot be read.
-func agyGroup(raw json.RawMessage) []Row {
+func agyGroup(raw jsontext.Value) []Row {
 	var g map[string]any
-	if json.Unmarshal(raw, &g) != nil || g == nil {
+	if json.Unmarshal(raw, &g, lenient) != nil || g == nil {
 		return []Row{badIdentityRow("", "?")}
 	}
 	name, nameOK := identField(g, "name")

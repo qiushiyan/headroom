@@ -64,6 +64,15 @@ func TestParseLocalStateTolerates(t *testing.T) {
 	}
 }
 
+// Chrome's file is its own: a string or a repeated name headroom has no use
+// for never costs it the profiles.
+func TestParseLocalStateReadsPastOddStrings(t *testing.T) {
+	got, err := ParseLocalState([]byte(`{"x":"\ud83d` + "\xff" + `","y":1,"y":2,"profile":{"info_cache":{"Default":{"name":"Me","user_name":"a@x.com"}}}}`))
+	if err != nil || len(got) != 1 || got[0] != (Profile{Dir: "Default", Name: "Me", UserName: "a@x.com"}) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
 // The default browser is open(1) with the URL alone. The profile's
 // arguments are pinned through the binary: app's
 // TestLoginBinaryOpensTheMatchedProfile.

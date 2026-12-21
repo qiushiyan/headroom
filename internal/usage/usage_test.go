@@ -63,7 +63,7 @@ func TestParseLimitsModern(t *testing.T) {
 }
 
 func TestLimitsEnvelope(t *testing.T) {
-	for _, body := range []string{`{"limits":[]}`, `{"limits":[],"five_hour":{"utilization":56}}`} {
+	for _, body := range []string{`{"limits":[]}`, `{"limits":[],"five_hour":{"utilization":56}}`, `{"limits":[],"note":"\ud83d` + "\xff" + `","note":""}`} {
 		rows, err := ParseLimits([]byte(body))
 		if err != nil || len(rows) != 0 {
 			t.Errorf("%s: %v, %v", body, rows, err)

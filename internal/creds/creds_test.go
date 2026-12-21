@@ -143,6 +143,12 @@ func TestParse(t *testing.T) {
 	if got := b.PlanLabel(); got != "?" {
 		t.Errorf("absent plan fields: PlanLabel = %q, want ?", got)
 	}
+	// Strings half written, bytes that are not UTF-8 and a repeated name are
+	// no change of format: the login beside them still reads.
+	b, ok = Parse(`{"claudeAiOauth":{"accessToken":"t","expiresAt":5},"mcpOAuth":{"s":"\ud83d` + "\xff" + `","s":""}}`)
+	if !ok || b.Token != "t" || b.ExpiresAtMS != 5 {
+		t.Errorf("a blob with odd strings beside the login: got %+v ok=%v", b, ok)
+	}
 	b, _ = Parse(`{"claudeAiOauth":{"accessToken":"t","subscriptionType":"pro"}}`)
 	if got := b.PlanLabel(); got != "pro" {
 		t.Errorf("subtype fallback: PlanLabel = %q, want pro", got)

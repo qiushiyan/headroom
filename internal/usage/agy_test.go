@@ -175,6 +175,10 @@ func TestAgyUnparseable(t *testing.T) {
 			t.Errorf("%s: err = %v, want ErrUnparseable", c.name, err)
 		}
 	}
+	odd := `"note":"\ud83d` + "\xff" + `","note":""`
+	if r := mustAgy(t, agyBody("", `{"status":"SUCCESS",`+odd+`,"command":{"name":"usage","data":{"groups":[{`+odd+`,"name":"Gemini Models","buckets":[]}]}}}`)); len(r.Rows) != 0 {
+		t.Errorf("odd strings beside the groups: %+v", r.Rows)
+	}
 	// No groups at all is an answer: no limits to report.
 	if r := mustAgy(t, agyBody("", `{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[]}}}`)); len(r.Rows) != 0 {
 		t.Errorf("empty groups: %+v", r.Rows)

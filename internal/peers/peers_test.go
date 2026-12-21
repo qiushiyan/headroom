@@ -35,6 +35,10 @@ func TestDecodeRefusesWhatItDoesNotRead(t *testing.T) {
 	if err != nil || got["uuid:a"].FetchedAtMS != 9 || !strings.Contains(string(got["uuid:a"].Body), `"n":9`) {
 		t.Errorf("decoded %+v, %v; want the newer of a repeated account", got, err)
 	}
+	odd := `{"limits":[],"note":"\ud83d` + "\xff" + `","note":""}`
+	if got, err := Decode(config.Claude, []byte(`{"schema":1,"vendor":"claude","readings":[{"account":"uuid:a","name":"a","fetched_at_ms":9,"body":`+odd+`}]}`)); err != nil || string(got["uuid:a"].Body) != odd {
+		t.Errorf("a body with odd strings = %+v, %v; want it as sent", got, err)
+	}
 	if got, err := Decode(config.Claude, []byte(`{"schema":1,"vendor":"claude","readings":[]}`)); err != nil || len(got) != 0 {
 		t.Errorf("an empty list = %v, %v; want an answer with no readings", got, err)
 	}

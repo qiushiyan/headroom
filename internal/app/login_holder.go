@@ -6,7 +6,7 @@ package app
 
 import (
 	"bufio"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -69,8 +69,9 @@ func (nopCloser) Close() error { return nil }
 // back, a cancel, the deadline, or the vendor ending on its own.
 func holdSignin(ready io.WriteCloser, logw io.Writer, scope config.Scope, name string, deps handoffDeps) error {
 	publish := func(rec signin.Record) {
-		data, _ := json.Marshal(rec)
-		ready.Write(append(data, '\n'))
+		if line, err := signin.Line(rec); err == nil {
+			ready.Write(line)
+		}
 		ready.Close()
 	}
 	set := accounts.Discover(scope)

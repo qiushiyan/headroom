@@ -1,7 +1,8 @@
 package app
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -173,16 +174,16 @@ func TestARefreshKilledMidRequestLeavesTheStoreUsable(t *testing.T) {
 // clearNext rewrites one account's quiet period to have passed, as time would.
 func clearNext(t *testing.T, path string, k state.Key) string {
 	t.Helper()
-	var doc map[string]json.RawMessage
+	var doc map[string]jsontext.Value
 	data, err := os.ReadFile(path)
 	if err != nil || json.Unmarshal(data, &doc) != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}
-	var accts map[string]map[string]json.RawMessage
+	var accts map[string]map[string]jsontext.Value
 	if err := json.Unmarshal(doc["accounts"], &accts); err != nil {
 		t.Fatal(err)
 	}
-	accts[k.ID()]["request"] = json.RawMessage(`{"last_attempt_ms":1,"next_eligible_ms":1}`)
+	accts[k.ID()]["request"] = jsontext.Value(`{"last_attempt_ms":1,"next_eligible_ms":1}`)
 	doc["accounts"], _ = json.Marshal(accts)
 	out, _ := json.Marshal(doc)
 	return string(out)

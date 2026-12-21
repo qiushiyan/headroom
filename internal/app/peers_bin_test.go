@@ -1,7 +1,7 @@
 package app
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"os/exec"
@@ -35,8 +35,10 @@ func TestAReadingFromAnotherMachineIsShownHere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The vendor's body crosses as it was spelled, odd strings included.
+	const spelled = `"\ud83d\/` + "\xff" + `"`
 	if _, err := st.Complete(key, dec[0].Generation, state.OutcomeStored,
-		[]byte(`{"limits":[{"kind":"weekly_all","group":"weekly","percent":88,"resets_at":"2099-01-01T00:00:00Z"}]}`), at); err != nil {
+		[]byte(`{"note":`+spelled+`,"note":"","n":1.0,"limits":[{"kind":"weekly_all","group":"weekly","percent":88,"resets_at":"2099-01-01T00:00:00Z"}]}`), at); err != nil {
 		t.Fatal(err)
 	}
 	local := filepath.Join(there.home, ".local", "bin")
@@ -75,6 +77,9 @@ func TestAReadingFromAnotherMachineIsShownHere(t *testing.T) {
 		return out
 	}
 	run("refresh", "--vendor", "claude")
+	if b, err := os.ReadFile(filepath.Join(here.scope.AccountsRoot, "state.json")); err != nil || !strings.Contains(string(b), `"note": `+spelled) || !strings.Contains(string(b), `"n": 1.0`) {
+		t.Errorf("the pulled body is not kept as spelled: %q, %v", b, err)
+	}
 	if b, err := os.ReadFile(edges); err == nil {
 		t.Errorf("the other machine's readings ran %q; they are read from disk alone", b)
 	}
@@ -91,7 +96,11 @@ func TestAReadingFromAnotherMachineIsShownHere(t *testing.T) {
 		t.Errorf("a@x.com's usage = %+v, want mini2's 88%%", u)
 	}
 
-	var own struct{ Readings []struct{ Account string } }
+	var own struct {
+		Readings []struct {
+			Account string `json:"account"`
+		} `json:"readings"`
+	}
 	if err := json.Unmarshal(run("readings", "--vendor", "claude"), &own); err != nil {
 		t.Fatal(err)
 	}

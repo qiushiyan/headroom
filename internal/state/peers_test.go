@@ -2,7 +2,7 @@ package state
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"sync"
 	"testing"
@@ -11,7 +11,7 @@ import (
 	"github.com/qiushiyan/headroom/internal/config"
 )
 
-var body = json.RawMessage(`{"limits":[]}`)
+var body = jsontext.Value(`{"limits":[]}`)
 
 // pairedScope is rootScope naming one peer, so its store reads the peers
 // section.
@@ -116,6 +116,25 @@ func TestAFailedPullKeepsTheLastAnswer(t *testing.T) {
 	}
 }
 
+// The record of a machine as it is written: a time or a count it does not have
+// is left out, and what ssh said is kept though it is not UTF-8.
+func TestAPeersRecordAsWritten(t *testing.T) {
+	root := t.TempDir()
+	at := time.UnixMilli(1_790_000_000_000)
+	writeDoc(t, root, `{"version":1,"peers":{"mini1":{"attempt_ms":1790000000000}}}`)
+	s := Open(pairedScope(root))
+	c, _ := s.ClaimPull("mini2", at)
+	if got, want := compact(t, readRaw(t, root)["peers"]), `{"mini1":{"attempt_ms":1790000000000},"mini2":{"attempt_ms":1790000000000,"generation":1}}`; got != want {
+		t.Errorf("asked: %s, want %s", got, want)
+	}
+	if err := s.RecordPull("mini2", c.Generation, nil, "ssh said \xff", at); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := compact(t, readRaw(t, root)["peers"]), `{"mini1":{"attempt_ms":1790000000000},"mini2":{"attempt_ms":1790000000000,"generation":1,"outcome_generation":1,"failed_ms":1790000000000,"error":"ssh said `+"\uFFFD"+`"}}`; got != want {
+		t.Errorf("failed: %s, want %s", got, want)
+	}
+}
+
 // Which outcome came last never rests on a clock: an answer after a failure
 // clears it even when the clock has stepped back past the failure's time,
 // and the next pull is due a spacing on, not a retry on.
@@ -177,7 +196,7 @@ func TestALateCompletionIsDropped(t *testing.T) {
 	k := Key{UUID: "a1"}
 	slow, _ := s.ClaimPull("mini2", now)
 	later := now.Add(2 * rootScope(root).RequestSpacing())
-	pull(t, s, "mini2", later, map[string]Observation{k.ID(): {FetchedAtMS: later.UnixMilli(), Body: json.RawMessage(`{"limits":[],"n":2}`)}})
+	pull(t, s, "mini2", later, map[string]Observation{k.ID(): {FetchedAtMS: later.UnixMilli(), Body: jsontext.Value(`{"limits":[],"n":2}`)}})
 
 	s.RecordPull("mini2", slow.Generation, map[string]Observation{"uuid:b1": reading(now)}, "", later.Add(time.Second))
 	s.RecordPull("mini2", slow.Generation, nil, "no answer within 8s", later.Add(time.Second))
@@ -203,7 +222,7 @@ func TestAnAnswerRenewsAndNeverErases(t *testing.T) {
 	s := Open(pairedScope(root))
 	now := time.Now()
 	a, b := Key{UUID: "a1"}, Key{UUID: "b1"}
-	big := json.RawMessage(`{"limits":[],"pad":"` + string(bytes.Repeat([]byte("x"), BodyLimit)) + `"}`)
+	big := jsontext.Value(`{"limits":[],"pad":"` + string(bytes.Repeat([]byte("x"), BodyLimit)) + `"}`)
 
 	pull(t, s, "mini2", now, map[string]Observation{
 		a.ID():               reading(now),

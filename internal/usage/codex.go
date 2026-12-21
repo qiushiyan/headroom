@@ -1,7 +1,7 @@
 package usage
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"math"
 
@@ -50,7 +50,7 @@ var codexSlots = []struct{ key, kind string }{
 // everything inside degrades visibly, row by row, and is never dropped.
 func parseCodex(body []byte) (Reading, error) {
 	var top map[string]any
-	if err := json.Unmarshal(body, &top); err != nil {
+	if err := json.Unmarshal(body, &top, lenient); err != nil {
 		return Reading{}, ErrUnparseable
 	}
 	// A JSON null decodes to a nil map, which has no rate_limit either.

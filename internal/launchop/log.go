@@ -1,7 +1,8 @@
 package launchop
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -24,16 +25,16 @@ type logLine struct {
 	Reason  string `json:"reason"` // the rule's word for its choice
 	Chosen  string `json:"chosen"` // the account, by its name
 	CWD     string `json:"cwd"`
-	Session string `json:"session"`       // the session id the launch named, "" for none
-	PID     int    `json:"pid,omitempty"` // the launching process, which the exec keeps; 0 for a headless placement
+	Session string `json:"session"`      // the session id the launch named, "" for none
+	PID     int    `json:"pid,omitzero"` // the launching process, which the exec keeps; 0 for a headless placement
 	Problem string `json:"problem,omitempty"`
 
 	// What an automatic choice rested on. Ties use the same comparison
 	// as placement, so a credit can make two different loads tie.
-	ResetCredit int    `json:"reset_credit,omitempty"` // load steps credited to the chosen account
-	AgeS        *int64 `json:"age_s,omitempty"`        // seconds since the chosen account was observed; absent when never
-	Tied        int    `json:"tied,omitempty"`         // accounts with room at the chosen one's ranked load, itself included
-	Excluded    int    `json:"excluded,omitempty"`     // accounts the choice had to leave out
+	ResetCredit int    `json:"reset_credit,omitzero"` // load steps credited to the chosen account
+	AgeS        *int64 `json:"age_s,omitempty"`       // seconds since the chosen account was observed; absent when never
+	Tied        int    `json:"tied,omitzero"`         // accounts with room at the chosen one's ranked load, itself included
+	Excluded    int    `json:"excluded,omitzero"`     // accounts the choice had to leave out
 
 	// The model whose own limit admitted the launch, and the chosen account's
 	// figure on that limit with what it rests on — named launches included,
@@ -89,7 +90,8 @@ func logPath(accountsRoot string) string { return filepath.Join(accountsRoot, "l
 // together interleave whole.
 func appendLog(accountsRoot string, l logLine, at time.Time) error {
 	l.V, l.At = logVersion, at.UTC().Format(time.RFC3339)
-	b, err := json.Marshal(l)
+	// The directory and a problem may hold bytes that are not UTF-8.
+	b, err := json.Marshal(l, jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return err
 	}

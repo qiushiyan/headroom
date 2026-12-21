@@ -11,7 +11,8 @@
 package headless
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -36,7 +37,7 @@ func Path(accountsRoot string) string { return filepath.Join(accountsRoot, fileN
 type Token struct {
 	Value    string `json:"token"`
 	MintedMS int64  `json:"minted_at_ms"`
-	EndsMS   int64  `json:"ends_at_ms,omitempty"` // 0 = the vendor did not say
+	EndsMS   int64  `json:"ends_at_ms,omitzero"` // 0 = the vendor did not say
 	Key      string `json:"account"`
 	Email    string `json:"email,omitempty"`
 }
@@ -143,7 +144,7 @@ func update(accountsRoot string, change func(map[string]Token) bool) error {
 	if !change(tokens) {
 		return nil
 	}
-	data, err := json.MarshalIndent(file{V: version, Tokens: tokens}, "", "  ")
+	data, err := json.Marshal(file{V: version, Tokens: tokens}, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return err
 	}

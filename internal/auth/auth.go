@@ -16,7 +16,8 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"os/exec"
 	"time"
@@ -66,7 +67,7 @@ func Parse(raw []byte) (Status, bool) {
 		LoggedIn *bool  `json:"loggedIn"`
 		Email    string `json:"email"`
 	}
-	if err := json.Unmarshal(raw, &doc); err != nil || doc.LoggedIn == nil {
+	if err := json.Unmarshal(raw, &doc, jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)); err != nil || doc.LoggedIn == nil {
 		return Status{Outcome: OutcomeUnparseable}, false
 	}
 	return Status{

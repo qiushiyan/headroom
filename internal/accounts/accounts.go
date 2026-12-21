@@ -5,7 +5,8 @@
 package accounts
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -285,12 +286,12 @@ func ReadMeta(metaPath string) (Meta, error) {
 			AccountUUID  string  `json:"accountUuid"`
 		} `json:"oauthAccount"`
 		CachedUsage *struct {
-			FetchedAtMS int64           `json:"fetchedAtMs"`
-			AccountUUID string          `json:"accountUuid"`
-			Utilization json.RawMessage `json:"utilization"`
+			FetchedAtMS int64          `json:"fetchedAtMs"`
+			AccountUUID string         `json:"accountUuid"`
+			Utilization jsontext.Value `json:"utilization"`
 		} `json:"cachedUsageUtilization"`
 	}
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err := json.Unmarshal(data, &doc, jsontext.AllowInvalidUTF8(true), jsontext.AllowDuplicateNames(true)); err != nil {
 		return Meta{}, err
 	}
 	// Explicitly None: tag.OK is tag.State's zero value, so leaving this
