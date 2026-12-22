@@ -21,7 +21,8 @@ story, `docs/REFERENCE.md` what crosses commands, and
 - **Contracts other repositories depend on**, pinned by `TestContracts`
   against `cmd/headroom/testdata/contract/` (rewritten only with
   `HEADROOM_CONTRACT_UPDATE=1`). A change to one updates its consumers in the
-  same pass.
+  same pass, except planlab's steward, which is dormant: no change updates or
+  waits for it (`~/dotfiles/docs/repos.md`).
   - `version` → planlab steward's `install.sh`, `ship.sh`, `steward.ts`: the
     commit is the second word of line 1.
   - `limits [--vendor claude|codex|agy]`, and `accounts --compact` off a terminal
@@ -165,7 +166,7 @@ story, `docs/REFERENCE.md` what crosses commands, and
   (`test/pty/run.sh`).
 - Ship: `make check`, then `make install`. Callers run `~/.local/bin/headroom`
   and keep the old build until then; the mini keeps its own until
-  `twin sync headroom`, and steward runs the build its `versions.json` pins.
+  `twin sync headroom`.
 - The command line runs on clikit: how help renders and how argv errors read
   are clikit's (`~/dev/clikit`). Help, results and errors an agent reads
   follow `~/dotfiles/claude/.claude/skills/prompt-engineering/SKILL.md`;
