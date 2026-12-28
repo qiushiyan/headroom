@@ -340,9 +340,12 @@ contract. What the shape rests on, measured on 2.1.311:
   vendor's login — the holder for its whole life (kept from the vendor, and
   referenced so the collector never closes it), the batch while its login
   runs — so two logins never race on one credential, and a second `start`
-  returns the live sign-in. The vendor is registered beside the lock from
-  its launch, by the holder before any URL and by the batch alike, and runs
-  only while registered. Whoever next holds the lock ends a registered
+  returns the live sign-in. The vendor is registered beside the lock, by
+  the holder and by the batch alike, before its login begins: what is
+  launched is a shell that waits on a pipe and becomes the vendor, the same
+  process, once the registration is on disk. An owner that dies first closes
+  the pipe and the shell exits, so a login never runs that nothing could
+  find. Whoever next holds the lock ends a registered
   vendor its dead owner left — by pid and `ps` start, after the exchange
   bound if a code may be in flight — and settles the record, undated:
   nobody saw the holder go, so no surface gives that sign-in a finish time.
@@ -1707,8 +1710,9 @@ waited out. Through the built binary and a stub vendor that outlives its
 input as the real one does: `start` returning through streams read to their
 end while its holder lives in a session of its own, a holder whose
 collector runs keeping its lock, vendors left by a killed holder or a
-killed batch ended by the next `start`, and a vendor that cannot be
-registered refused. `security`'s answers are a table over a stub. The profile match and the code's shape are tables, the
+killed batch ended by the next `start`, an owner killed before it registers
+its vendor leaving no login begun, and a vendor that cannot be registered
+refused. `security`'s answers are a table over a stub. The profile match and the code's shape are tables, the
 first over the author's own `Local State`. `headless` is tested through its
 commands over the real store — a placement among token holders, the
 refusal near a limit and its retry instant, a run counted once, past

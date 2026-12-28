@@ -136,10 +136,11 @@ story, `docs/REFERENCE.md` what crosses commands, and
   § Sessions: what a launch reads.
 - **One vendor login per account dir, and a code sent once.** Whatever runs
   `claude auth login` — the batch or a handed-off sign-in's holder — holds
-  the dir's login lock and registers the vendor from its launch, and a
-  vendor runs only while registered; a holder sends a code only after
+  the dir's login lock and registers the vendor before its login begins, and
+  a vendor runs only while registered; a holder sends a code only after
   `exchanging` is on disk. Held by `TestHandoffAndTheBatchExcludeEachOther`,
-  `TestHandoffBinaryEndsAnyVendorLeftBehind` and
+  `TestHandoffBinaryEndsAnyVendorLeftBehind`,
+  `TestHandoffBinaryOwnerKilledBeforeRegistering` and
   `TestHandoffSendsNoCodeItCannotRecord`; DESIGN.md § Renewing from
   elsewhere.
 - **Read-only against the vendors** except one explicit command —

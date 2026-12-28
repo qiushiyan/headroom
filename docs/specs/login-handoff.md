@@ -271,10 +271,12 @@ like a subcommand.
   happened whether or not it could be saved, and one that could not be
   leaves the record at the last step it could. An unreadable record is an
   error, never a sign-in that was not started.
-- **The vendor is registered from its launch** in `<key>.vendor` (pid and
-  `ps` start), by whoever runs it — a holder, before any URL, or the batch —
-  and forgotten once reaped. A vendor runs only while registered: one whose
-  registration cannot be written is ended at once and the login refused
+- **The vendor is registered before its login begins** in `<key>.vendor` (pid
+  and `ps` start), by whoever runs it — a holder, before any URL, or the
+  batch — and forgotten once reaped. It is launched as a shell that waits on
+  a pipe and becomes the vendor, the same process, once that is written; an
+  owner that dies first closes the pipe, and the shell exits. One whose
+  registration cannot be written never runs, and the login is refused
   (`holder_failed` for `start`). The holder keeps the inherited lock referenced
   for its whole life: an `*os.File` nothing refers to is closed by the
   collector, and the lock with it (review r1).
@@ -454,6 +456,13 @@ four behaviours no test pinned.
 Found through the binary, not the in-process tests: the vendor inherited the
 holder's lock descriptor, so a killed holder's orphan kept the account
 `busy` for good. The holder now keeps the lock from the vendor.
+
+Found by model-checking the protocol, 2026-12-28: an owner killed after it
+started the vendor and before it registered it left a login nothing could
+find, and the next `start` ran a second beside it. Reproduced through the
+binary for the holder and the batch, with `ps` held open. The vendor now waits
+to be registered; the model has no such state with that wait, and the real
+vendor (2.1.358) was started through it and cancelled in a scratch home.
 
 Not driven: a real renewal; a sealed-Keychain session (no key for an ssh to
 this machine); the agent's own harness.
