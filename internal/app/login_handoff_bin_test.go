@@ -76,6 +76,14 @@ case "$1 $2" in
   echo "Login successful." ;;
 esac
 `,
+		// ps, as the machine's own but for a test that needs an owner held
+		// between starting its vendor and registering it: the start a
+		// registration records is ps's answer.
+		"ps": `#!/bin/sh
+[ -z "$HOLD_PS" ] || [ ! -e "$HOLD_PS" ] || echo "$PPID" > "$HOLD_PS.held"
+while [ -n "$HOLD_PS" ] && [ -e "$HOLD_PS" ]; do sleep 0.05; done
+exec /bin/ps "$@"
+`,
 		"open":     "#!/bin/sh\necho \"open $*\" >> \"$RECORD\"\n",
 		"security": "#!/bin/sh\nexit 44\n",
 	} {
@@ -259,8 +267,9 @@ func (h handoffBin) vendorPIDs(t *testing.T) []int {
 func running(pid int) bool { return pid > 0 && syscall.Kill(pid, 0) == nil }
 
 // awaitRegistered waits for the vendor's registration, written just after
-// its launch, and returns it: an owner killed before that moment leaves a
-// vendor nothing could find, which is not the case these tests are about.
+// its launch, and returns it: an owner killed before that moment leaves no
+// login begun (TestHandoffBinaryOwnerKilledBeforeRegistering), and the tests
+// that wait here are about one that has.
 // The registration, not the stub's own record, names the vendor: a freshly
 // written stub can take a while to run its first line.
 func (h handoffBin) awaitRegistered(t *testing.T) signin.Proc {
@@ -401,4 +410,72 @@ func TestHandoffBinaryRefusesAVendorItCannotRegister(t *testing.T) {
 		t.Errorf("the batch: exit %d\n%s", code, out)
 	}
 	ended("the batch")
+}
+
+// An owner killed between starting its vendor and registering it leaves
+// nothing behind: the vendor's login has not begun, since it waits to be
+// registered, and what waited is gone. Either owner starts its vendor the
+// same way.
+func TestHandoffBinaryOwnerKilledBeforeRegistering(t *testing.T) {
+	for _, owner := range []struct {
+		name string
+		args []string
+	}{
+		{"holder", []string{"login", "start", "a@x.com"}},
+		{"batch", []string{"login", "a@x.com"}},
+	} {
+		t.Run(owner.name, func(t *testing.T) {
+			h := newHandoffBin(t)
+			hold := filepath.Join(filepath.Dir(h.home), "hold")
+			if err := os.WriteFile(hold, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.Remove(hold) })
+			cmd := exec.Command(h.bin, owner.args...)
+			cmd.Env = append(h.env(), "HOLD_PS="+hold, "SSH_CONNECTION=10.0.0.1 50000 10.0.0.2 22")
+			in, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer in.Close()
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			// The first ps an owner runs is its vendor's registration.
+			var pid int
+			for deadline := time.Now().Add(10 * time.Second); pid == 0; time.Sleep(20 * time.Millisecond) {
+				held, _ := os.ReadFile(hold + ".held")
+				fmt.Sscan(string(held), &pid)
+				if time.Now().After(deadline) {
+					t.Fatal("the owner never asked ps for its vendor's start")
+				}
+			}
+			children, _ := exec.Command("/usr/bin/pgrep", "-P", fmt.Sprint(pid)).Output()
+			if _, registered := signin.ReadVendor(h.paths().Vendor()); registered {
+				t.Fatal("the vendor is registered already; the gap did not arise")
+			}
+			// Time enough for a vendor that did not wait to begin its login.
+			time.Sleep(500 * time.Millisecond)
+			syscall.Kill(pid, syscall.SIGKILL)
+			os.Remove(hold)
+			cmd.Wait()
+			if pids := h.vendorPIDs(t); len(pids) != 0 {
+				t.Errorf("a login nothing could find had begun: vendors %v", pids)
+			}
+			for child := range strings.FieldsSeq(string(children)) {
+				var c int
+				fmt.Sscan(child, &c)
+				if !awaitGone(c) {
+					t.Errorf("process %d outlived the owner that started it", c)
+					syscall.Kill(c, syscall.SIGKILL)
+				}
+			}
+			if doc, code, _ := h.run(t, "", "login", "start", "a@x.com"); code != 0 || doc.State != signin.Awaiting {
+				t.Errorf("start afterwards: exit %d, %+v", code, doc)
+			}
+			if pids := h.vendorPIDs(t); len(pids) != 1 {
+				t.Errorf("%d logins begun in all, want 1", len(pids))
+			}
+		})
+	}
 }

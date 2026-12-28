@@ -20,18 +20,38 @@ type Vendor struct {
 	stop   sync.Once
 }
 
-// StartVendor starts cmd as the dir's vendor login and registers it, by its
-// pid and its start as ps reads it. A vendor runs only while registered: one
-// whose registration cannot be written is ended before this returns, since
-// nothing could find it should its owner die.
+// gate is what a vendor login starts as: a shell that waits for a line on
+// descriptor 3, then becomes the vendor, the same process with the same start.
+// Input that ends without the line is an owner that died before it registered
+// the vendor, and the shell exits with no login begun.
+const gate = `read -r go <&3 || exit 1; exec 3<&-; exec "$0" "$@"`
+
+// StartVendor starts cmd as the dir's vendor login, registered by its pid and
+// its start as ps reads it. A vendor runs only while registered, since nothing
+// could find it should its owner die: it waits behind the gate until its
+// registration is on disk, and one that cannot be registered never runs.
+// cmd has no ExtraFiles: the gate is its descriptor 3.
 func (p Paths) StartVendor(cmd *exec.Cmd, ps func(int) (int64, error)) (*Vendor, error) {
-	if err := cmd.Start(); err != nil {
+	wait, open, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	defer open.Close()
+	cmd.Args = append([]string{"sh", "-c", gate, cmd.Path}, cmd.Args[1:]...)
+	cmd.Path = "/bin/sh"
+	cmd.ExtraFiles = []*os.File{wait}
+	err = cmd.Start()
+	wait.Close()
+	if err != nil {
 		return nil, err
 	}
 	pid := cmd.Process.Pid
 	start, err := ps(pid)
 	if err == nil {
 		err = WriteVendor(p.Vendor(), Proc{PID: pid, Start: start})
+	}
+	if err == nil {
+		_, err = open.WriteString("\n")
 	}
 	if err != nil {
 		cmd.Process.Kill()
